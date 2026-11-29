@@ -153,8 +153,8 @@ export function DynamoPlayground() {
   const load = (id: string) => { const n = init(); SCN.find((x) => x.id === id)!.setup(n); ref.current = n; setActive(id); setRunning(true); force(); };
   const thrNow = s.hist[s.hist.length - 1] ?? 0;
   const metrics: Metric[] = [
-    { label: "writes ok", value: s.stats.ok.toLocaleString(), tone: "ok" },
-    { label: "throttled now / total", value: `${thrNow} / ${s.stats.throttled.toLocaleString()}`, tone: thrNow ? "bad" : undefined },
+    { label: "writes ok", value: s.stats.ok.toLocaleString("en-US"), tone: "ok" },
+    { label: "throttled now / total", value: `${thrNow} / ${s.stats.throttled.toLocaleString("en-US")}`, tone: thrNow ? "bad" : undefined },
     { label: "retry backlog", value: s.retry, tone: s.retry ? "accent" : undefined },
     { label: "table WCU", value: s.cfg.mode === "ondemand" ? `on-demand (${Math.round(s.cfg.wcu)})` : s.cfg.wcu },
     { label: "partitions", value: s.parts.length },

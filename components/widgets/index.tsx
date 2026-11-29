@@ -8,6 +8,16 @@ import { RedisPlayground } from "../playground/Redis";
 import { CassandraPlayground } from "../playground/Cassandra";
 import { DynamoPlayground } from "../playground/Dynamo";
 import { PostgresPlayground } from "../playground/Postgres";
+import { ElasticPlayground } from "../playground/Elastic";
+import { ZooKeeperPlayground } from "../playground/ZooKeeper";
+import { FlinkPlayground } from "../playground/Flink";
+import { TemporalPlayground } from "../playground/Temporal";
+import { GatewayPlayground } from "../playground/Gateway";
+import { CdcPlayground } from "../playground/Cdc";
+import { VectorPlayground } from "../playground/Vector";
+import { SketchPlayground } from "../playground/Sketches";
+import { GeoPlayground } from "../playground/Geo";
+import { RealtimeSim } from "./patterns";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
 export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
@@ -35,4 +45,14 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "cassandra-pg": { label: "Cassandra playground", C: CassandraPlayground },
   "dynamo-pg": { label: "DynamoDB playground", C: DynamoPlayground },
   "postgres-pg": { label: "Postgres transaction lab", C: PostgresPlayground },
+  "elastic-pg": { label: "Elasticsearch playground", C: ElasticPlayground },
+  "zk-pg": { label: "Coordination playground", C: ZooKeeperPlayground },
+  "flink-pg": { label: "Flink playground", C: FlinkPlayground },
+  "temporal-pg": { label: "Workflow playground", C: TemporalPlayground },
+  "gateway-pg": { label: "Gateway playground", C: GatewayPlayground },
+  "cdc-pg": { label: "CDC playground", C: CdcPlayground },
+  "vector-pg": { label: "Vector search playground", C: VectorPlayground },
+  "sketch-pg": { label: "Sketches playground", C: SketchPlayground },
+  "geo-pg": { label: "Geo search playground", C: GeoPlayground },
+  realtime: { label: "Polling vs push", C: RealtimeSim },
 };

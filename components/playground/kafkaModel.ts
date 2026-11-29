@@ -207,7 +207,7 @@ export function produceBulk(s: KState, pr: Producer, n: number) {
     const key = pickKey(pr);
     if (send(s, pr, key, seq)) ok++; else pr.retry.push({ key, seq, tries: 1 });
   }
-  emit(s, `${pr.id} sent a burst of ${n.toLocaleString()} messages (${ok.toLocaleString()} accepted immediately)`, "info");
+  emit(s, `${pr.id} sent a burst of ${n.toLocaleString("en-US")} messages (${ok.toLocaleString("en-US")} accepted immediately)`, "info");
 }
 
 export function sendPoison(s: KState) {

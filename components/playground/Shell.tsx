@@ -37,6 +37,7 @@ export function useTicker(running: boolean, speed: number, cb: () => void) {
 }
 
 export function Shell({
+  noClock,
   name,
   scenarios,
   active,
@@ -53,6 +54,8 @@ export function Shell({
   controls,
   children,
 }: {
+  /** Interactive (non-simulated) playgrounds hide the run/step clock */
+  noClock?: boolean;
   name: string;
   scenarios: Scenario[];
   active: string | null;
@@ -83,7 +86,7 @@ export function Shell({
   return (
     <div className="pg">
       <div className="pg-top">
-        <div className="pg-transport">
+        <div className="pg-transport" style={noClock ? { display: "none" } : undefined}>
           <button className={`btn ${running ? "" : "btn-primary"}`} onClick={() => setRunning(!running)}>
             {running ? "❚❚ Pause" : "▶ Run"}
           </button>

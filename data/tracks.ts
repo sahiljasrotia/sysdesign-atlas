@@ -4,6 +4,7 @@ import { hld } from "./hld";
 import { lld } from "./lld";
 import { aiSystemDesign, aiFundamentals } from "./ai";
 import { deepDives } from "./deepdives";
+import { patterns } from "./patterns";
 
 export const tracks: Track[] = [
   {
@@ -29,6 +30,14 @@ export const tracks: Track[] = [
     icon: "🔬",
     blurb: "Kafka, Redis, Cassandra, Postgres and more, each with a full playground where you break things and watch what happens.",
     topics: deepDives,
+  },
+  {
+    id: "patterns",
+    title: "System Design Patterns",
+    short: "Patterns",
+    icon: "🧭",
+    blurb: "Real-time updates, contention, multi-step processes, scaling reads and writes, large blobs, long-running tasks: the moves that recur in every interview.",
+    topics: patterns,
   },
   {
     id: "lld",

@@ -301,6 +301,65 @@ Features: Feature store (offline Parquet + online Redis) ; events ─► Kafka �
     questions: ["How do you balance fraud loss vs false-positive customer friction?"],
   },
   {
+    slug: "content-moderation",
+    title: "Harmful Content Moderation",
+    level: "Advanced",
+    minutes: 16,
+    summary: "Detect and act on harmful posts (hate, violence, spam, CSAM) across text, images and video at scale: layered models, human review, appeals and policy changes.",
+    tags: ["ml", "moderation", "multimodal", "trust-safety"],
+    sections: [
+      { h: "Design", items: [
+        "**Layered funnel**: hash matching (known bad media, PhotoDNA-style) → cheap classifiers on every post → expensive multimodal models / LLMs on uncertain cases → **human review queue** prioritized by severity × reach.",
+        "Actions are graded: label, downrank, age-gate, remove, account strike; **appeals** feed back as labels.",
+        "Pre-publish checks for the highest-severity categories; post-publish for the rest, so the UX latency budget is protected.",
+        "Policies change often: **LLM-as-classifier with policy prompts** for fast iteration, distilled into smaller models for cost.",
+      ] },
+      { h: "Evaluation", items: [
+        "Precision/recall **per policy and language**; prevalence measured by sampling views, not by what you caught.",
+        "Adversarial drift (misspellings, image text): continuous red-teaming and retraining.",
+      ] },
+    ],
+    questions: ["How do you prioritize a review queue of 10M items/day with 5K reviewers?", "How do you measure what you're missing?"],
+  },
+  {
+    slug: "bot-detection",
+    title: "Bot & Fake Account Detection",
+    level: "Advanced",
+    minutes: 14,
+    summary: "Spot automated and fake accounts using behavioral, device and graph signals, with real-time scoring at signup and login plus offline batch detection.",
+    tags: ["ml", "fraud", "graph", "real-time"],
+    sections: [
+      { h: "Design", items: [
+        "Signals: device/browser fingerprints, IP reputation, velocity (signups per IP/ASN), behavior timing, **graph features** (shared devices, connection rings).",
+        "**Online scoring** at signup/login/action with tight latency → challenge (CAPTCHA, phone verification) rather than hard block when uncertain.",
+        "**Offline** clustering/graph analysis finds coordinated rings and back-labels accounts.",
+        "Labels are scarce and adversarial: use rules + semi-supervised learning, and track false positives on real users closely.",
+      ] },
+    ],
+    questions: ["A spam ring creates 100K accounts from rotating residential IPs. What signals still catch them?"],
+  },
+  {
+    slug: "feature-engineering-eval",
+    title: "Feature Engineering & Offline/Online Evaluation",
+    level: "Core",
+    minutes: 12,
+    summary: "The ML-interview core: turning raw data into features without leakage, choosing metrics, splitting data correctly, and validating with A/B tests.",
+    tags: ["ml", "features", "evaluation", "ab-testing"],
+    sections: [
+      { h: "Features", items: [
+        "Categorical (embeddings, hashing), numerical (normalization, buckets, log transforms), text/image (pre-trained embeddings), cross features, aggregates over windows (counts last 1h/24h/7d).",
+        "**Point-in-time correctness**: only use data available at prediction time; leakage is the #1 silent bug.",
+        "Same feature code for training and serving (feature store) to avoid train/serve skew.",
+      ] },
+      { h: "Evaluation", items: [
+        "Split by **time** (not random) for anything temporal; stratify rare classes.",
+        "Offline: ROC-AUC / PR-AUC, calibration, NDCG@k for ranking, segment-level metrics.",
+        "Online: **A/B tests** on the business metric with guardrails (latency, complaints); watch novelty effects and network effects.",
+      ] },
+    ],
+    questions: ["Your model's offline AUC improved but the A/B test is flat. Why might that be?"],
+  },
+  {
     slug: "ai-search-semantic",
     title: "AI-powered Search (Semantic + Generative)",
     level: "Advanced",

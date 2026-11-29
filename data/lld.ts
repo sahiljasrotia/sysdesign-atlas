@@ -288,6 +288,76 @@ class TokenBucketLimiter implements RateLimiter {
     questions: ["How do you handle a power failure mid-dispense?"],
   },
   {
+    slug: "connect-four",
+    title: "Connect Four (Game Design)",
+    level: "Core",
+    minutes: 12,
+    summary: "A classic game-modelling round: board state, turns, move validation, win detection and making the rules extensible.",
+    tags: ["ood", "game", "state"],
+    sections: [
+      { h: "Key points", items: [
+        "Entities: `Game`, `Board` (7×6 grid), `Player`, `Disc`, `Move`; `GameState` = IN_PROGRESS / WON / DRAW.",
+        "`dropDisc(col)` finds the lowest empty row in O(rows); reject full columns and moves out of turn.",
+        "**Win check only around the last move**: count consecutive discs in 4 directions (−, |, \\, /) → O(1) per move.",
+        "Keep rules in a `WinCondition` strategy (connect-N, variants) and players behind an interface (human, AI).",
+        "Undo via a move stack (Command pattern); serialize the move list to replay or persist a game.",
+      ] },
+    ],
+    code: {
+      lang: "java",
+      src: `boolean wins(int r, int c, Disc d) {
+  int[][] dirs = {{0,1},{1,0},{1,1},{1,-1}};
+  for (int[] v : dirs) {
+    int n = 1 + count(r, c, v[0], v[1], d) + count(r, c, -v[0], -v[1], d);
+    if (n >= 4) return true;
+  }
+  return false;
+}
+int count(int r, int c, int dr, int dc, Disc d) {
+  int n = 0; r += dr; c += dc;
+  while (inBounds(r, c) && grid[r][c] == d) { n++; r += dr; c += dc; }
+  return n;
+}`,
+    },
+    questions: ["How would you support an N×M board with connect-K?", "Add an AI opponent without changing Game."],
+  },
+  {
+    slug: "amazon-locker",
+    title: "Amazon Locker",
+    level: "Advanced",
+    minutes: 14,
+    summary: "Assign packages to lockers by size, issue pickup codes, handle expiry and returns, and stay correct when two deliveries race for the last slot.",
+    tags: ["ood", "concurrency", "allocation"],
+    sections: [
+      { h: "Key points", items: [
+        "Entities: `LockerLocation`, `Locker` (size S/M/L, state), `Package`, `Reservation`, `AccessCode`.",
+        "`SlotAllocationStrategy`: smallest locker that fits, falling back to larger sizes.",
+        "Reserve atomically (CAS on locker state) so two couriers can't take the same compartment.",
+        "Access codes are random, single-use, expire after N days → package returned; notify via an `Observer` / notification service.",
+        "Separate the hardware controller (open door) behind an interface for testing.",
+      ] },
+    ],
+    questions: ["A courier arrives with a package but no locker of that size is free. What happens?"],
+  },
+  {
+    slug: "file-system",
+    title: "In-memory File System",
+    level: "Advanced",
+    minutes: 14,
+    summary: "Directories and files as a tree (Composite pattern): path resolution, mkdir -p, ls, read/write, move and permissions.",
+    tags: ["ood", "composite", "tree"],
+    sections: [
+      { h: "Key points", items: [
+        "**Composite**: `Node` (name, parent, metadata) → `Directory` (children map) and `File` (content buffer).",
+        "Path resolution splits on '/', walks from the root, and handles `.`/`..`; `mkdir -p` creates missing parents.",
+        "`ls` sorts children; `find` / `du` are recursive traversals (Visitor pattern).",
+        "Concurrency: a read-write lock per node, or lock ordering by path for moves to avoid deadlocks.",
+        "Extensions: symlinks (cycle detection), permissions (ACL per node), quotas.",
+      ] },
+    ],
+    questions: ["Implement mv /a/b /c/d atomically.", "How would you add symbolic links without infinite loops?"],
+  },
+  {
     slug: "logger-pubsub",
     title: "Logging Framework & In-Memory Pub/Sub",
     level: "Advanced",

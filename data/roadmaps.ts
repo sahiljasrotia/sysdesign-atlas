@@ -89,6 +89,12 @@ export const roadmaps: Roadmap[] = [
           ["Multi-region & DR", "/fundamentals/multi-region"],
           ["Collaborative editor", "/hld/collaborative-editor"],
           ["Consensus & clocks", "/fundamentals/consensus-coordination"],
+          ["Deep dive: break Kafka in the playground", "/deep-dives/kafka"],
+          ["Deep dive: Redis failure modes", "/deep-dives/redis"],
+          ["Deep dive: Postgres transaction lab", "/deep-dives/postgres"],
+          ["Pattern: dealing with contention", "/patterns/dealing-with-contention"],
+          ["Pattern: scaling reads & writes", "/patterns/scaling-reads"],
+          ["Pattern: real-time updates", "/patterns/realtime-updates"],
         ],
       },
       {

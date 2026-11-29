@@ -225,14 +225,14 @@ export function PostgresPlayground() {
         <div className="small muted">primary v{s.replica.primary} · replica v{s.replica.replica}</div>
       </G>
       <G title="Index planner">
-        <label className="pg-slider">rows <input type="range" min={3} max={8} step={1} value={Math.log10(rows)} onChange={(e) => setRows(Math.pow(10, +e.target.value))} /> <b>{rows.toLocaleString()}</b></label>
+        <label className="pg-slider">rows <input type="range" min={3} max={8} step={1} value={Math.log10(rows)} onChange={(e) => setRows(Math.pow(10, +e.target.value))} /> <b>{rows.toLocaleString("en-US")}</b></label>
         <label className="pg-slider">selectivity <input type="range" min={0.001} max={60} step={0.001} value={sel} onChange={(e) => setSel(+e.target.value)} /> <b>{sel < 1 ? sel.toFixed(3) : sel.toFixed(0)}%</b></label>
         <Toggle on={idx} label="B-tree index on the filter column" onChange={setIdx} />
         <div className="w-stack-bar">
-          <div className="w-seg-a" style={{ width: `${(seqCost / (seqCost + idxCost)) * 100}%` }}>seq {Math.round(seqCost).toLocaleString()}</div>
-          <div className="w-seg-b" style={{ width: `${(idxCost / (seqCost + idxCost)) * 100}%` }}>index {Math.round(idxCost).toLocaleString()}</div>
+          <div className="w-seg-a" style={{ width: `${(seqCost / (seqCost + idxCost)) * 100}%` }}>seq {Math.round(seqCost).toLocaleString("en-US")}</div>
+          <div className="w-seg-b" style={{ width: `${(idxCost / (seqCost + idxCost)) * 100}%` }}>index {Math.round(idxCost).toLocaleString("en-US")}</div>
         </div>
-        <div className="small"><b>Planner picks: {plan}</b> · {matching.toLocaleString()} matching rows</div>
+        <div className="small"><b>Planner picks: {plan}</b> · {matching.toLocaleString("en-US")} matching rows</div>
         <div className="small muted">Low selectivity → index wins; above ~5–10% of the table, random heap fetches cost more than a sequential scan.</div>
       </G>
     </>

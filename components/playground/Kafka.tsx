@@ -169,12 +169,12 @@ export function KafkaPlayground() {
   const cDupes = s.groups.reduce((a, g) => a + g.stats.dupes, 0);
   const cLost = s.groups.reduce((a, g) => a + g.stats.lost + g.stats.skipped, 0);
   const metrics: Metric[] = [
-    { label: "produced", value: s.stats.produced.toLocaleString() },
-    { label: "acked", value: s.stats.acked.toLocaleString(), tone: "ok" },
-    { label: "retrying", value: retrying.toLocaleString(), tone: retrying ? "accent" : undefined },
+    { label: "produced", value: s.stats.produced.toLocaleString("en-US") },
+    { label: "acked", value: s.stats.acked.toLocaleString("en-US"), tone: "ok" },
+    { label: "retrying", value: retrying.toLocaleString("en-US"), tone: retrying ? "accent" : undefined },
     { label: "lost acked writes", value: s.stats.lostAcked, tone: s.stats.lostAcked ? "bad" : "ok" },
     { label: "duplicate writes", value: s.stats.dupWrites, tone: s.stats.dupWrites ? "bad" : undefined },
-    { label: "total lag", value: totalLag.toLocaleString(), tone: totalLag > 500 ? "bad" : undefined },
+    { label: "total lag", value: totalLag.toLocaleString("en-US"), tone: totalLag > 500 ? "bad" : undefined },
     { label: "consumer dupes", value: cDupes, tone: cDupes ? "accent" : undefined },
     { label: "consumer lost / skipped", value: cLost, tone: cLost ? "bad" : undefined },
     { label: "under-replicated", value: K.underReplicated(s), tone: K.underReplicated(s) ? "accent" : undefined },
@@ -220,7 +220,7 @@ export function KafkaPlayground() {
             <div className="chips">
               {[100, 1000, 10000].map((n) => <button key={n} className="btn btn-sm" onClick={() => act((x) => K.produceBulk(x, p, n))}>+{n >= 1000 ? `${n / 1000}K` : n} msgs</button>)}
             </div>
-            <div className="small muted">sent {p.sent.toLocaleString()} · acked {p.acked.toLocaleString()} · failed {p.failed.toLocaleString()} · retry queue {p.retry.length}</div>
+            <div className="small muted">sent {p.sent.toLocaleString("en-US")} · acked {p.acked.toLocaleString("en-US")} · failed {p.failed.toLocaleString("en-US")} · retry queue {p.retry.length}</div>
           </div>
         ))}
         <div className="chips">
@@ -309,7 +309,7 @@ export function KafkaPlayground() {
                 ))}
               </div>
               <div className="kf-msgs">
-                {p.log.length > tail.length && <span className="kf-more">…{(p.log.length - tail.length).toLocaleString()}</span>}
+                {p.log.length > tail.length && <span className="kf-more">…{(p.log.length - tail.length).toLocaleString("en-US")}</span>}
                 {tail.map((m) => (
                   <span key={m.id} className={`kf-msg ${m.offset >= p.hw ? "is-unrep" : ""} ${m.poison ? "is-poison" : ""}`} style={{ background: m.poison ? undefined : keyColor(m.key) }} title={`#${m.id} key=${m.key ?? "null"} offset=${m.offset}${m.acked ? " acked" : " not acked"}`}>
                     {m.poison ? "☠" : ""}
@@ -326,7 +326,7 @@ export function KafkaPlayground() {
           <div key={g.id} className="kf-group" style={{ borderColor: g.color }}>
             <div className="kf-group-head">
               <b style={{ color: g.color }}>▼ {g.id}</b>
-              <span className="small">{g.rebalancing ? `⏸ rebalancing (${g.rebalancing})` : g.pendingRebalance ? `⏳ waiting for session timeout (${g.pendingRebalance})` : `lag ${K.lag(s, g).toLocaleString()}`}</span>
+              <span className="small">{g.rebalancing ? `⏸ rebalancing (${g.rebalancing})` : g.pendingRebalance ? `⏳ waiting for session timeout (${g.pendingRebalance})` : `lag ${K.lag(s, g).toLocaleString("en-US")}`}</span>
             </div>
             <div className="kf-consumers">
               {g.consumers.map((c) => (
@@ -337,7 +337,7 @@ export function KafkaPlayground() {
               ))}
             </div>
             <div className="small muted">
-              processed {g.stats.processed.toLocaleString()} · dupes {g.stats.dupes} · lost {g.stats.lost} · retention-skipped {g.stats.skipped} · DLQ {g.stats.dlq}
+              processed {g.stats.processed.toLocaleString("en-US")} · dupes {g.stats.dupes} · lost {g.stats.lost} · retention-skipped {g.stats.skipped} · DLQ {g.stats.dlq}
             </div>
           </div>
         ))}
