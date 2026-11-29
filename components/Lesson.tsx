@@ -78,6 +78,14 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
   }, [i, go]);
 
   const step = steps[i];
+
+  // Switch between diagram and simulator to match the current step, when the lesson says which fits better
+  useEffect(() => {
+    if (!viz?.simFor || !W) return;
+    const s = steps[i];
+    if (s.kind !== "section") return;
+    setTab(viz.simFor.includes(s.si) ? "sim" : "arch");
+  }, [i, viz, W, steps]);
   const isLast = i === steps.length - 1;
 
   return (

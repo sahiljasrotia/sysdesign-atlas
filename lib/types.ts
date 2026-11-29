@@ -36,6 +36,8 @@ export interface VizSpec {
   flows?: { name: string; path: string }[];
   focus?: (string | null)[];
   groups?: string[];
+  /** Section indexes where the lesson's simulator illustrates the step better than the diagram */
+  simFor?: number[];
 }
 
 export interface Track {

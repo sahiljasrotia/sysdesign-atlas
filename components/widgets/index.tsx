@@ -2,6 +2,7 @@
 
 import { ComponentType } from "react";
 import { HashRing, QuorumSim, TokenBucket, LoadBalancerSim, KafkaSim, SagaSim, RaftSim, AvailabilityCalc, EstimateCalc } from "./distributed";
+import { SolidExplorer, ContextBuilder, DbPicker } from "./design";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
 export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
@@ -21,4 +22,7 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   vectors: { label: "Embedding space", C: VectorSearch },
   cost: { label: "LLM cost calculator", C: LlmCostCalc },
   pr: { label: "Precision vs recall", C: PrecisionRecall },
+  solid: { label: "SOLID: before / after", C: SolidExplorer },
+  context: { label: "Context window builder", C: ContextBuilder },
+  dbpick: { label: "Database picker", C: DbPicker },
 };

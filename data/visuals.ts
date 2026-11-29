@@ -51,6 +51,7 @@ export const visuals: Record<string, VizSpec> = {
       { name: "LSM read", path: "r>mem>r>bloom>l0>l1" },
     ],
     focus: [null, null],
+    simFor: [0],
   },
   "fundamentals/messaging-streaming": {
     nodes: [
@@ -70,6 +71,7 @@ export const visuals: Record<string, VizSpec> = {
       { name: "Replay new consumer", path: "k>c3" },
     ],
     focus: ["k c1 c2 c3 dlq", "svc db relay k"],
+    simFor: [0],
   },
   "fundamentals/rate-limiting": {
     nodes: [
@@ -87,6 +89,7 @@ export const visuals: Record<string, VizSpec> = {
       { name: "Rejected (429)", path: "cl>edge>gw>rd>gw>edge>cl" },
     ],
     focus: ["gw rd", null],
+    simFor: [0],
   },
   "fundamentals/api-design": {
     nodes: [
@@ -578,6 +581,7 @@ export const visuals: Record<string, VizSpec> = {
     edges: ["cl>rt", "rt>pc|prefix?", "rt>pf|prompt", "pf>kv|write KV", "kv>dc|handoff", "dc>rt|tokens", "as~>pf|scale", "as~>dc|scale", "w>pf", "w>dc", "lora>dc"],
     flows: [{ name: "Generate a response", path: "cl>rt>pc>rt>pf>kv>dc>rt>cl" }],
     focus: ["w kv pf dc", "pf kv dc pc w lora", "rt as pf dc lora"],
+    simFor: [0],
   },
   "ai-system-design/llm-gateway": {
     nodes: [
@@ -797,6 +801,9 @@ export const visuals: Record<string, VizSpec> = {
 /** Interactive simulators keyed by "trackId/slug". */
 export const widgets: Record<string, string> = {
   "fundamentals/back-of-envelope": "estimate",
+  "fundamentals/databases-storage": "dbpick",
+  "lld/solid": "solid",
+  "ai-fundamentals/prompt-context-engineering": "context",
   "fundamentals/scalability-availability": "availability",
   "fundamentals/cap-consistency": "quorum",
   "fundamentals/load-balancing-networking": "lb",
