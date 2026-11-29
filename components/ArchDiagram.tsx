@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { VizSpec } from "@/lib/types";
 
 const COL = 160;
@@ -58,16 +58,19 @@ export function ArchDiagram({ spec, focus }: { spec: VizSpec; focus?: string | n
   const [flowIdx, setFlowIdx] = useState<number | null>(null);
   const [p, setP] = useState(0); // progress in segments
   const [playing, setPlaying] = useState(false);
+  const [runId, setRunId] = useState(0);
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   const flow = flowIdx != null ? spec.flows?.[flowIdx] : undefined;
   const path = useMemo(() => (flow ? flow.path.split(">").filter((id) => byId[id]) : []), [flow, byId]);
 
   useEffect(() => {
-    if (!playing || path.length < 2) return;
+    if (!runId || path.length < 2) return;
     let raf = 0;
-    const start = performance.now() - p * SEG_MS;
+    const start = performance.now();
     const tick = (now: number) => {
-      const np = (now - start) / SEG_MS;
+      // rAF timestamps can be slightly earlier than `start`; never let progress go negative
+      const np = Math.max(0, (now - start) / SEG_MS);
       if (np >= path.length - 1) {
         setP(path.length - 1);
         setPlaying(false);
@@ -78,25 +81,34 @@ export function ArchDiagram({ spec, focus }: { spec: VizSpec; focus?: string | n
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
+    // runId restarts the animation from the beginning, even when the same flow is clicked mid-run
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, path]);
+  }, [runId]);
 
-  // Reset flow when focus (lesson step) changes
+  // Reset flow when focus (lesson step) or the diagram itself changes
   useEffect(() => {
     setFlowIdx(null);
     setPlaying(false);
     setP(0);
-  }, [focus]);
+    setRunId(0);
+  }, [focus, spec]);
 
   const play = (i: number) => {
     setSelected(null);
     setFlowIdx(i);
     setP(0);
     setPlaying(true);
+    setRunId((r) => r + 1);
+  };
+  const clear = () => {
+    setFlowIdx(null);
+    setPlaying(false);
+    setP(0);
+    setRunId(0);
   };
 
-  const seg = Math.min(Math.floor(p), Math.max(0, path.length - 2));
-  const frac = p - seg;
+  const seg = Math.max(0, Math.min(Math.floor(p), path.length - 2));
+  const frac = Math.min(1, Math.max(0, p - seg));
   const visited = new Set(path.slice(0, Math.floor(p) + 1));
   const focusSet = flow
     ? new Set(path)
@@ -105,8 +117,11 @@ export function ArchDiagram({ spec, focus }: { spec: VizSpec; focus?: string | n
     : null;
   const active = hover ?? selected;
 
+  const done = !!flow && !playing && path.length > 1 && p >= path.length - 1;
+
+  // The moving dot is only drawn while the animation runs, so it never sits on top of a label
   let packet: { x: number; y: number } | null = null;
-  if (flow && path.length > 1) {
+  if (flow && playing && path.length > 1) {
     const a = byId[path[seg]];
     const b = byId[path[seg + 1]];
     packet = { x: a.cx + (b.cx - a.cx) * frac, y: a.cy + (b.cy - a.cy) * frac };
@@ -114,21 +129,22 @@ export function ArchDiagram({ spec, focus }: { spec: VizSpec; focus?: string | n
 
   const selNode = selected ? byId[selected] : null;
   const stepLabel =
-    flow && path.length > 1
+    flow && playing && path.length > 1
       ? `${Math.min(seg + 1, path.length - 1)}/${path.length - 1}: ${byId[path[seg]].label} → ${byId[path[seg + 1]].label}`
       : null;
+  const doneLabel = done ? path.map((id) => byId[id].label).join(" → ") : null;
 
   return (
     <div className="arch">
       <svg viewBox={`0 0 ${W} ${H}`} className="arch-svg" role="img" aria-label="Interactive architecture diagram">
         <defs>
-          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <marker id={`ah-${uid}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" className="arrow-head" />
           </marker>
-          <marker id="ah-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <marker id={`ahh-${uid}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" className="arrow-head-hot" />
           </marker>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+          <filter id={`glow-${uid}`} x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="3" result="b" />
             <feMerge>
               <feMergeNode in="b" />
@@ -163,8 +179,8 @@ export function ArchDiagram({ spec, focus }: { spec: VizSpec; focus?: string | n
             <g key={i} className={`edge ${hot ? "edge-hot" : ""} ${dim ? "is-dim" : ""} edge-${e.mode}`}>
               <line
                 x1={x1} y1={y1} x2={x2} y2={y2}
-                markerEnd={`url(#${hot ? "ah-hot" : "ah"})`}
-                markerStart={e.mode === "both" ? `url(#${hot ? "ah-hot" : "ah"})` : undefined}
+                markerEnd={`url(#${hot ? "ahh" : "ah"}-${uid})`}
+                markerStart={e.mode === "both" ? `url(#${hot ? "ahh" : "ah"}-${uid})` : undefined}
               />
               {e.label && (
                 <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 5} className="edge-label">
@@ -206,7 +222,7 @@ export function ArchDiagram({ spec, focus }: { spec: VizSpec; focus?: string | n
         })}
 
         {packet && (
-          <circle cx={packet.x} cy={packet.y} r={8} className="packet" filter="url(#glow)" />
+          <circle cx={packet.x} cy={packet.y} r={7} className="packet" filter={`url(#glow-${uid})`} />
         )}
       </svg>
 
@@ -214,18 +230,17 @@ export function ArchDiagram({ spec, focus }: { spec: VizSpec; focus?: string | n
         {spec.flows?.length ? (
           <div className="chips">
             {spec.flows.map((f, i) => (
-              <button key={f.name} className={`chip-btn ${flowIdx === i ? "is-active" : ""}`} onClick={() => play(i)}>
-                ▶ {f.name}
+              <button
+                key={f.name}
+                className={`chip-btn ${flowIdx === i ? "is-active" : ""}`}
+                onClick={() => play(i)}
+                aria-pressed={flowIdx === i}
+              >
+                {flowIdx === i && done ? "↻" : "▶"} {f.name}
               </button>
             ))}
             {flow && (
-              <button
-                className="chip-btn"
-                onClick={() => {
-                  setFlowIdx(null);
-                  setPlaying(false);
-                }}
-              >
+              <button className="chip-btn" onClick={clear}>
                 ✕ Clear
               </button>
             )}
@@ -242,6 +257,10 @@ export function ArchDiagram({ spec, focus }: { spec: VizSpec; focus?: string | n
                 {ICON[selNode.kind]} {selNode.label}
               </b>
               {selNode.note ? ` — ${selNode.note}` : ""}
+            </span>
+          ) : doneLabel ? (
+            <span>
+              <b>✓ {flow!.name}</b> · {path.length - 1} hops: {doneLabel}
             </span>
           ) : (
             <span className="muted">

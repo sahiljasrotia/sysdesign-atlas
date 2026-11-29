@@ -7,6 +7,7 @@ import { Inline } from "./Inline";
 import { useProgress } from "./Progress";
 import { ArchDiagram } from "./ArchDiagram";
 import { WIDGETS } from "./widgets";
+import { VisualBoundary } from "./VisualBoundary";
 
 type Step =
   | { kind: "intro"; label: string; tag: string }
@@ -117,9 +118,13 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
             </div>
           )}
           {tab === "arch" && viz ? (
-            <ArchDiagram spec={viz} focus={step.kind === "section" ? viz.focus?.[step.si] ?? null : null} />
+            <VisualBoundary resetKey={`arch-${i}`}>
+              <ArchDiagram spec={viz} focus={step.kind === "section" ? viz.focus?.[step.si] ?? null : null} />
+            </VisualBoundary>
           ) : tab === "sim" && W ? (
-            <W.C />
+            <VisualBoundary resetKey="sim">
+              <W.C />
+            </VisualBoundary>
           ) : tab === "code" && topic.code ? (
             <>
               <div className="panel-label">Code · {topic.code.lang}</div>
