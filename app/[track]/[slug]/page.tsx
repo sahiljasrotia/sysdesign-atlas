@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { tracks, getTopic, topicKey } from "@/data/tracks";
 import { Lesson } from "@/components/Lesson";
+import { visuals, widgets } from "@/data/visuals";
 
 type P = { params: Promise<{ track: string; slug: string }> };
 
@@ -37,6 +38,8 @@ export default async function TopicPage({ params }: P) {
         lessonCount={track.topics.length}
         prev={prev ? { href: `/${track.id}/${prev.slug}`, title: prev.title } : undefined}
         next={next ? { href: `/${track.id}/${next.slug}`, title: next.title } : undefined}
+        viz={visuals[topicKey(track.id, topic.slug)]}
+        widget={widgets[topicKey(track.id, topic.slug)]}
       />
     </>
   );

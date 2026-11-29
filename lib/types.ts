@@ -22,6 +22,22 @@ export interface Topic {
   staff?: string[];
 }
 
+/**
+ * Interactive architecture diagram, written in a compact DSL.
+ * nodes:  "id|Label|kind|col,row|note"
+ * edges:  "a>b|label" (sync), "a~>b|label" (async), "a<>b|label" (two-way)
+ * flows:  { name, path: "a>b>c" } animated request paths
+ * focus:  per lesson section index, space-separated node ids to highlight
+ * groups: "Label|col,row,w,h" background zones
+ */
+export interface VizSpec {
+  nodes: string[];
+  edges: string[];
+  flows?: { name: string; path: string }[];
+  focus?: (string | null)[];
+  groups?: string[];
+}
+
 export interface Track {
   id: string;
   title: string;

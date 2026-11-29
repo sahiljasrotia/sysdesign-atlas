@@ -163,7 +163,7 @@ strong, .strong { font-weight: 650; }
 .lesson-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin: 8px 0 18px; }
 .lesson-head h1 { margin: 0; }
 .lesson-meta { display: flex; gap: 12px; align-items: center; }
-.lesson-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.lesson-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
 .panel { padding: 18px 20px; }
 .panel-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 12px; }
 .visual { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 16px; min-height: 520px; }

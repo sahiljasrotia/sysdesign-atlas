@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Topic } from "@/lib/types";
+import { Topic, VizSpec } from "@/lib/types";
 import { Inline } from "./Inline";
 import { useProgress } from "./Progress";
+import { ArchDiagram } from "./ArchDiagram";
+import { WIDGETS } from "./widgets";
 
 type Step =
   | { kind: "intro"; label: string; tag: string }
-  | { kind: "section"; label: string; tag: string; items: string[] }
+  | { kind: "section"; label: string; tag: string; items: string[]; si: number }
   | { kind: "tradeoffs"; label: string; tag: string }
   | { kind: "staff"; label: string; tag: string; items: string[] }
   | { kind: "quiz"; label: string; tag: string };
@@ -21,18 +23,30 @@ interface Props {
   lessonCount: number;
   prev?: { href: string; title: string };
   next?: { href: string; title: string };
+  viz?: VizSpec;
+  widget?: string;
 }
+
+type Tab = "arch" | "sim" | "code" | "map";
 
 function buildSteps(t: Topic): Step[] {
   const s: Step[] = [{ kind: "intro", label: "Overview", tag: "Overview" }];
-  t.sections.forEach((sec) => s.push({ kind: "section", label: sec.h, tag: "Concept", items: sec.items }));
+  t.sections.forEach((sec, si) => s.push({ kind: "section", label: sec.h, tag: "Concept", items: sec.items, si }));
   if (t.tradeoffs) s.push({ kind: "tradeoffs", label: "Trade-offs", tag: "Compare" });
   if (t.staff) s.push({ kind: "staff", label: "Staff+ signals", tag: "Level up", items: t.staff });
   s.push({ kind: "quiz", label: "Check yourself", tag: "Practice" });
   return s;
 }
 
-export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, prev, next }: Props) {
+export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, prev, next, viz, widget }: Props) {
+  const W = widget ? WIDGETS[widget] : undefined;
+  const tabs: { id: Tab; label: string }[] = [
+    ...(viz ? [{ id: "arch" as Tab, label: "🗺 Architecture" }] : []),
+    ...(W ? [{ id: "sim" as Tab, label: `🎛 ${W.label}` }] : []),
+    ...(topic.code ? [{ id: "code" as Tab, label: `</> Code` }] : []),
+    { id: "map" as Tab, label: "☰ Lesson map" },
+  ];
+  const [tab, setTab] = useState<Tab>(tabs[0].id);
   const steps = useMemo(() => buildSteps(topic), [topic]);
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState<number[]>([]);
@@ -65,7 +79,6 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
 
   const step = steps[i];
   const isLast = i === steps.length - 1;
-  const showCodeInVisual = !topic.diagram && !!topic.code;
 
   return (
     <div className="lesson">
@@ -86,19 +99,28 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
       <div className="lesson-grid">
         {/* Visual panel */}
         <section className="panel visual">
-          {topic.diagram ? (
+          {tabs.length > 1 && (
+            <div className="vis-tabs" role="tablist">
+              {tabs.map((t) => (
+                <button key={t.id} role="tab" aria-selected={tab === t.id} className={`vis-tab ${tab === t.id ? "is-active" : ""}`} onClick={() => setTab(t.id)}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "arch" && viz ? (
+            <ArchDiagram spec={viz} focus={step.kind === "section" ? viz.focus?.[step.si] ?? null : null} />
+          ) : tab === "sim" && W ? (
+            <W.C />
+          ) : tab === "code" && topic.code ? (
             <>
-              <div className="panel-label">Architecture</div>
-              <pre className="diagram">{topic.diagram}</pre>
+              <div className="panel-label">Code · {topic.code.lang}</div>
+              <CodeBlock src={topic.code.src} />
             </>
-          ) : showCodeInVisual ? (
+          ) : null}
+          {tab === "map" && (
             <>
-              <div className="panel-label">Code · {topic.code!.lang}</div>
-              <CodeBlock src={topic.code!.src} />
-            </>
-          ) : (
-            <>
-              <div className="panel-label">Lesson map</div>
+              {topic.diagram && !viz && <pre className="diagram">{topic.diagram}</pre>}
               <div className="stack">
                 {steps.map((s, k) => (
                   <button
@@ -251,13 +273,6 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
               )}
             </div>
           </section>
-
-          {topic.code && !showCodeInVisual && (
-            <section className="panel">
-              <div className="panel-label">Code · {topic.code.lang}</div>
-              <CodeBlock src={topic.code.src} />
-            </section>
-          )}
 
           <section className="panel">
             <div className="panel-label">Lesson steps</div>

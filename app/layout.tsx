@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
+import "./visuals.css";
 import { ProgressProvider } from "@/components/Progress";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { tracks } from "@/data/tracks";
