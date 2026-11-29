@@ -307,6 +307,107 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
     questions: ["10M users hit 'buy' for 50K seats at once — what happens?"],
   },
   {
+    slug: "live-sports-streaming",
+    title: "Live Sports Streaming at Peak (Cricket Final)",
+    level: "Staff+",
+    minutes: 28,
+    summary:
+      "Stream a live match to tens of millions of concurrent viewers whose numbers jump 2–3× within a minute at the toss, a wicket or the last over. Ingest redundancy, ABR packaging, multi-CDN, origin shielding, join-path protection and graceful degradation.",
+    tags: ["live-video", "cdn", "spikes", "multi-cdn", "hls"],
+    sections: [
+      {
+        h: "Requirements & numbers",
+        items: [
+          "**25M+ concurrent viewers** at peak (record events have exceeded 50M), most on mobile, many on weak networks.",
+          "Average ~2 Mbps per viewer → **50 Tbps of egress** at 25M. No single CDN or data centre can serve that, so plan multi-CDN plus ISP-embedded caches.",
+          "**Spikes are the defining constraint**: toss, first ball, a wicket, a six off the last over or a rain-delay restart can add millions of viewers in under a minute.",
+          "Glass-to-glass latency target ~5–20 s (lower for betting/second-screen sync); availability is everything for ~4 hours, then traffic collapses.",
+        ],
+      },
+      {
+        h: "Video pipeline: ingest → transcode → package",
+        items: [
+          "Stadium feed → **two independent contribution paths** (fibre + satellite/bonded cellular) to **primary and backup ingest/encoders** in different regions.",
+          "Transcode to an **ABR ladder** (240p … 1080p, maybe 4K) with aligned GOPs so players can switch renditions at segment boundaries.",
+          "Package into **HLS/DASH (CMAF) segments**: 4–6 s for stability, or 1–2 s parts (LL-HLS) for low latency at the cost of more requests.",
+          "Packager publishes segments + manifests to an **origin**; a DVR window enables rewind and highlights.",
+          "Encoder failover must be **seamless**: both pipelines produce identical, timestamp-aligned segments so the origin can switch without players noticing.",
+        ],
+      },
+      {
+        h: "Multi-language commentary (alternate audio)",
+        items: [
+          "Each language (Hindi, English, Tamil, Telugu, Bengali, Kannada…) comes from its own **commentary booth**, often remote, and is encoded as a separate **audio rendition** (AAC/Opus, ~64–128 kbps).",
+          "Package audio **demuxed** from video: HLS `EXT-X-MEDIA TYPE=AUDIO` groups / DASH audio AdaptationSets. One shared video ladder + N small audio tracks = **6 + N** objects per segment instead of **6 × N** if muxed.",
+          "Demuxing keeps edge caches efficient: every viewer shares the same video segments regardless of language, and switching language only swaps the audio track (no rebuffer, no new video fetch).",
+          "**Sync**: commentary booths watch the feed with delay; align audio to the video timeline by timestamps at ingest, and monitor drift per language.",
+          "**Failover per track**: if a language feed drops, the packager substitutes stadium (natural) sound or a default language so players never go silent; manifests advertise only healthy tracks.",
+          "Popularity is skewed (Hindi + English ≫ regional languages): small audio tracks have lower edge hit ratios, so prefetch / pin them at the shield. Pick the default track by geo and device language; subtitles/captions follow the same pattern as alternate renditions.",
+        ],
+      },
+      {
+        h: "Delivery: shields, multi-CDN and the edge",
+        items: [
+          "Live is **highly cacheable**: everyone fetches the same few segments. The risk is the moment a new segment appears and every edge misses at once.",
+          "**Origin shield** tier + **request collapsing**: one fetch per segment per shield, not one per edge PoP. Without it, each new segment is a thundering herd on the origin.",
+          "**Multi-CDN steering** (DNS / client-side / server-side) by real-time capacity and QoE data; spill to a second and third CDN when one saturates.",
+          "Embedded caches inside large ISPs relieve peering links, which are often the real bottleneck at peak.",
+          "Manifests are the hottest objects (polled every few seconds). Keep them tiny, cache them with short TTLs, and coalesce origin fetches.",
+        ],
+      },
+      {
+        h: "Protecting the join path (the real spike killer)",
+        items: [
+          "Video bytes scale through CDNs, but **every join hits your APIs**: login, entitlement/subscription check, DRM license, ads decisioning, config.",
+          "**Pre-scale** these services hours before the match from forecasts (team, stage, history); reactive autoscaling is minutes too slow for a 3× surge in 60 s.",
+          "Make joins cheap: **signed tokens / entitlements cached at the edge**, license caching or longer license durations, static config from the CDN.",
+          "Clients retry with **exponential backoff + jitter** and a **server-pushed retry-after**; otherwise failed joins come back multiplied (retry storm).",
+          "**Admission control / waiting room** for non-critical paths, and **feature shedding** (turn off chat, reactions, recommendations, personalized ads) under load.",
+        ],
+      },
+      {
+        h: "Graceful degradation & edge cases",
+        items: [
+          "**Bitrate capping**: when total egress nears CDN capacity, cap the ladder (e.g. 720p max) server-side via manifest rewriting. Lower quality beats rebuffering for everyone.",
+          "**Rain delay / innings break**: viewers leave, then reconnect simultaneously. Stagger reconnects with jitter; keep a 'resuming soon' slate on the CDN.",
+          "**Regional outage** (ISP or CDN PoP): steer traffic to other PoPs/CDNs and ensure headroom per region, not just globally.",
+          "**Encoder or venue feed failure**: backup pipeline, then a pre-encoded slate/highlights loop rather than a dead player.",
+          "**Ad breaks** (server-side ad insertion) synchronize millions of ad-segment fetches. Pre-position ad creatives on the CDN.",
+          "Clock/segment drift between pipelines causes playback stalls on failover; align by timestamps, not sequence numbers.",
+        ],
+      },
+      {
+        h: "Observability & operations",
+        items: [
+          "Watch **QoE** live: join time, rebuffering ratio, average bitrate, playback failures by CDN / ISP / region / device.",
+          "A **war room** with game-day runbooks: pre-approved levers (bitrate caps, feature kills, CDN weights) that can be pulled in seconds.",
+          "**Load-test** with synthetic viewers against production CDNs weeks ahead, and rehearse failovers.",
+        ],
+      },
+    ],
+    tradeoffs: [
+      ["Short segments / LL-HLS", "Low latency, betting/second-screen sync", "2–3× more requests, more sensitive to jitter, smaller buffer"],
+      ["Long segments (6 s)", "Stability on weak networks, cheaper delivery", "20–30 s latency behind broadcast"],
+      ["Single CDN", "Simple contracts and ops", "Capacity ceiling and a single point of failure on match day"],
+      ["Multi-CDN + ISP caches", "Capacity and resilience at 50+ Tbps", "Steering logic, consistent token auth and logging across vendors"],
+      ["Reactive autoscaling only", "Steady, predictable load", "Far too slow for a 3× surge in a minute"],
+    ],
+    questions: [
+      "Viewers go from 10M to 28M in 90 seconds after a wicket. Walk through what happens in each layer.",
+      "The primary encoder dies during the final over. How do viewers experience it, and what makes failover seamless?",
+      "Your CDN is at 95% capacity with 10 overs left. What levers do you pull, in what order?",
+      "How do you stop the DRM/entitlement service from becoming the bottleneck at match start?",
+      "Why might lowering latency (2 s segments) make the system less reliable?",
+      "Support 8 commentary languages. Do you mux audio into the video segments or not, and why?",
+      "The Tamil commentary feed drops mid-over. What do Tamil viewers hear?",
+    ],
+    staff: [
+      "Capacity-plans per region and per ISP from forecasts, pre-books CDN capacity and treats the join path as the critical bottleneck.",
+      "Defines a degradation ladder in advance (shed features → cap bitrate → waiting room) with owners and SLO triggers.",
+      "Plans game days and post-match analysis: QoE per CDN feeds the next match's steering weights and contracts.",
+    ],
+  },
+  {
     slug: "dropbox",
     title: "File Storage & Sync (Dropbox / Google Drive)",
     level: "Advanced",

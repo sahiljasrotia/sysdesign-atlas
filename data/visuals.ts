@@ -800,6 +800,34 @@ export const visuals: Record<string, VizSpec> = {
 
 /* ───────────── More HLD problems ───────────── */
 Object.assign(visuals, {
+  "hld/live-sports-streaming": {
+    groups: ["Contribution & encoding|0,0,2,4", "Delivery|2,0,2,4", "Join path (APIs)|4,0,2,4"],
+    nodes: [
+      "cam|Stadium feed|client|0,1|Fibre + satellite / bonded cellular",
+      "booth|Commentary booths|user|0,3|Hindi, English, Tamil, Telugu… (often remote)",
+      "aenc|Audio encoders|ml|1,3|One AAC track per language, timestamp-aligned; fallback to stadium sound",
+      "enc1|Primary encoder|gpu|1,0|Region A, ABR ladder 240p–1080p",
+      "enc2|Backup encoder|gpu|1,2|Region B, timestamp-aligned output",
+      "org|Packager + origin|storage|1,1|CMAF segments + manifests, DVR window",
+      "shield|Origin shield|cache|2,1|Request collapsing: 1 fetch per segment",
+      "cdnA|CDN A|cdn|3,0|Primary, ~60% of traffic",
+      "cdnB|CDN B / ISP caches|cdn|3,2|Overflow + embedded ISP caches",
+      "steer|Multi-CDN steering|lb|2,2|By capacity and live QoE",
+      "v|25M viewers|user|3,1|ABR player",
+      "auth|Login & entitlement|service|4,1|Pre-scaled; tokens cached at edge",
+      "drm|DRM license|lock|5,1|License caching",
+      "cfg|Config / ads / chat|service|4,2|Shed first under load",
+      "qoe|QoE monitoring|monitor|5,0|Rebuffering, join time, bitrate",
+    ],
+    edges: ["booth>aenc|per-language feeds", "aenc>org|audio tracks", "cam>enc1", "cam>enc2", "enc1>org|segments", "enc2>org|failover", "org>shield", "shield>cdnA", "shield>cdnB", "steer>cdnA", "steer>cdnB", "cdnA>v|segments", "cdnB>v", "v>auth|join", "auth>drm", "v>cfg", "v~>qoe|beacons", "qoe~>steer|weights"],
+    flows: [
+      { name: "Live segment path", path: "cam>enc1>org>shield>cdnA>v" },
+      { name: "Viewer joins", path: "v>auth>drm>auth>v>steer>cdnB>v" },
+      { name: "Encoder failover", path: "cam>enc2>org>shield>cdnA>v" },
+      { name: "Commentary audio", path: "booth>aenc>org>shield>cdnA>v" },
+    ],
+    focus: ["v cdnA cdnB auth", "cam enc1 enc2 org", "booth aenc org shield v", "org shield cdnA cdnB steer v", "v auth drm cfg", "steer cdnA cdnB cfg qoe v", "qoe steer"],
+  },
   "hld/dropbox": {
     nodes: [
       "dev|Device client|client|0,1|Chunks files, hashes chunks, keeps a sync cursor",
@@ -1106,6 +1134,7 @@ export const widgets: Record<string, string> = {
   "deep-dives/probabilistic-structures": "sketch-pg",
   "deep-dives/geo-search": "geo-pg",
   "patterns/realtime-updates": "realtime",
+  "hld/live-sports-streaming": "live-pg",
   "patterns/dealing-with-contention": "postgres-pg",
   "patterns/multi-step-processes": "temporal-pg",
   "patterns/scaling-reads": "redis-pg",

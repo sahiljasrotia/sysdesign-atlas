@@ -260,6 +260,15 @@ table th { background: var(--panel-2); color: var(--muted); }
 .footer-links a { color: var(--muted); }
 .footer-links a:hover { color: var(--accent); }
 .footer { display: none; }
+.ls-langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ls-lang { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); }
+.ls-lang-head { display: flex; justify-content: space-between; align-items: baseline; }
+.ls-lang.is-down { border-color: var(--bad); background: var(--bad-soft); }
+.ls-lang.is-fallback { border-color: #f59e0b; }
+.footer-author { margin: 10px 0 0; color: var(--text-2); }
+.footer-author b { color: var(--text); }
+.footer-linkedin { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; background: #0a66c2; color: #fff; font-weight: 600; vertical-align: 1px; }
+.footer-linkedin:hover { color: #fff; filter: brightness(1.1); }
 
 @media (max-width: 900px) {
   .hero2 { grid-template-columns: 1fr; padding-top: 24px; }
