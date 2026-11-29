@@ -3,6 +3,7 @@ import { fundamentals } from "./fundamentals";
 import { hld } from "./hld";
 import { lld } from "./lld";
 import { aiSystemDesign, aiFundamentals } from "./ai";
+import { deepDives } from "./deepdives";
 
 export const tracks: Track[] = [
   {
@@ -20,6 +21,14 @@ export const tracks: Track[] = [
     icon: "🏗️",
     blurb: "End-to-end designs of real-world systems with numbers, diagrams and the deep dives interviewers push on.",
     topics: hld,
+  },
+  {
+    id: "deep-dives",
+    title: "Technology Deep Dives",
+    short: "Deep Dives",
+    icon: "🔬",
+    blurb: "Kafka, Redis, Cassandra, Postgres and more, each with a full playground where you break things and watch what happens.",
+    topics: deepDives,
   },
   {
     id: "lld",

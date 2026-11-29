@@ -1,5 +1,7 @@
 # SysDesign Atlas
 
+Live: https://systemdesignmadeeasy.vercel.app
+
 Bite-sized, step-by-step lessons for senior (9+ YOE) engineers: distributed systems fundamentals, HLD case studies, LLD/OOD with code, AI/ML system design, AI & LLM fundamentals, growth roadmaps, and a timed mock-interview practice mode.
 
 ## Run locally

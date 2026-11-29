@@ -48,6 +48,8 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
     { id: "map" as Tab, label: "☰ Lesson map" },
   ];
   const [tab, setTab] = useState<Tab>(tabs[0].id);
+  // Full playgrounds need the whole width; other lessons can opt in with the expand button
+  const [wide, setWide] = useState<boolean>(!!widget?.endsWith("-pg"));
   const steps = useMemo(() => buildSteps(topic), [topic]);
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState<number[]>([]);
@@ -90,7 +92,7 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
   const isLast = i === steps.length - 1;
 
   return (
-    <div className="lesson">
+    <div className={`lesson ${wide ? "is-wide" : ""}`}>
       <div className="lesson-head">
         <h1>{topic.title}</h1>
         <div className="lesson-meta">
@@ -108,15 +110,17 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
       <div className="lesson-grid">
         {/* Visual panel */}
         <section className="panel visual">
-          {tabs.length > 1 && (
-            <div className="vis-tabs" role="tablist">
-              {tabs.map((t) => (
+          <div className="vis-tabs" role="tablist">
+            {tabs.length > 1 &&
+              tabs.map((t) => (
                 <button key={t.id} role="tab" aria-selected={tab === t.id} className={`vis-tab ${tab === t.id ? "is-active" : ""}`} onClick={() => setTab(t.id)}>
                   {t.label}
                 </button>
               ))}
-            </div>
-          )}
+            <button className="vis-tab vis-expand" onClick={() => setWide(!wide)} title={wide ? "Side-by-side layout" : "Full-width visual"}>
+              {wide ? "⇲ Collapse" : "⤢ Expand"}
+            </button>
+          </div>
           {tab === "arch" && viz ? (
             <VisualBoundary resetKey={`arch-${i}`}>
               <ArchDiagram spec={viz} focus={step.kind === "section" ? viz.focus?.[step.si] ?? null : null} />

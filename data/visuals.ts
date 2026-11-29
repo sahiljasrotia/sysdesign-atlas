@@ -801,6 +801,11 @@ export const visuals: Record<string, VizSpec> = {
 /** Interactive simulators keyed by "trackId/slug". */
 export const widgets: Record<string, string> = {
   "fundamentals/back-of-envelope": "estimate",
+  "deep-dives/kafka": "kafka-pg",
+  "deep-dives/redis": "redis-pg",
+  "deep-dives/cassandra": "cassandra-pg",
+  "deep-dives/dynamodb": "dynamo-pg",
+  "deep-dives/postgres": "postgres-pg",
   "fundamentals/databases-storage": "dbpick",
   "lld/solid": "solid",
   "ai-fundamentals/prompt-context-engineering": "context",

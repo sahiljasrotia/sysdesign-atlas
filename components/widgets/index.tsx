@@ -3,6 +3,11 @@
 import { ComponentType } from "react";
 import { HashRing, QuorumSim, TokenBucket, LoadBalancerSim, KafkaSim, SagaSim, RaftSim, AvailabilityCalc, EstimateCalc } from "./distributed";
 import { SolidExplorer, ContextBuilder, DbPicker } from "./design";
+import { KafkaPlayground } from "../playground/Kafka";
+import { RedisPlayground } from "../playground/Redis";
+import { CassandraPlayground } from "../playground/Cassandra";
+import { DynamoPlayground } from "../playground/Dynamo";
+import { PostgresPlayground } from "../playground/Postgres";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
 export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
@@ -25,4 +30,9 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   solid: { label: "SOLID: before / after", C: SolidExplorer },
   context: { label: "Context window builder", C: ContextBuilder },
   dbpick: { label: "Database picker", C: DbPicker },
+  "kafka-pg": { label: "Kafka playground", C: KafkaPlayground },
+  "redis-pg": { label: "Redis playground", C: RedisPlayground },
+  "cassandra-pg": { label: "Cassandra playground", C: CassandraPlayground },
+  "dynamo-pg": { label: "DynamoDB playground", C: DynamoPlayground },
+  "postgres-pg": { label: "Postgres transaction lab", C: PostgresPlayground },
 };
