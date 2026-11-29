@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { tracks, allTopics, topicKey } from "@/data/tracks";
 import { roadmaps } from "@/data/roadmaps";
+import { visuals, widgets } from "@/data/visuals";
 import { ProgressBar, ResetProgress } from "@/components/Progress";
 import { Search } from "@/components/Search";
 
@@ -14,55 +15,82 @@ export default function Home() {
     summary: t.summary,
     tags: t.tags,
   }));
+  const playgrounds = new Set(Object.values(widgets).filter((w) => w.endsWith("-pg"))).size;
+  const simulators = new Set(Object.values(widgets)).size;
+  const diagrams = Object.keys(visuals).length;
 
   return (
     <>
-      <section className="hero">
-        <p className="eyebrow">For engineers with 9+ years of experience</p>
-        <h1>
-          Master <span className="accent">HLD, LLD &amp; AI system design</span>, one bite-sized step at a time.
-        </h1>
-        <p className="lead">
-          {allTopics.length} step-by-step lessons with architecture diagrams, trade-off tables, code, interview questions and
-          the &ldquo;staff+ signals&rdquo; that separate senior answers from principal ones. Plus roadmaps you can tick off.
-        </p>
-        <Search items={searchItems} />
-        <div className="hero-progress">
-          <span className="muted small">Overall progress</span>
-          <ProgressBar ids={allIds} />
+      <section className="hero2">
+        <div>
+          <span className="hero-badge"><span>New</span> {playgrounds} technology playgrounds with 150+ break-it scenarios</span>
+          <h1>
+            System design, <span className="accent">learned by doing.</span>
+          </h1>
+          <p className="lead">
+            Interactive lessons for engineers with 9+ years of experience: distributed systems, HLD, LLD and AI system design.
+            Animate request flows, kill brokers, race transactions, and see exactly what breaks and why.
+          </p>
+          <div className="hero-ctas">
+            <Link href="/roadmaps/12-week-interview-prep" className="btn btn-primary btn-lg">Start the 12-week plan →</Link>
+            <Link href="/deep-dives/kafka" className="btn btn-lg">Open the Kafka playground</Link>
+          </div>
+          <Search items={searchItems} />
+        </div>
+        <div className="hero-card">
+          <div className="hero-stats">
+            <div className="stat"><div className="stat-v">{allTopics.length}</div><div className="stat-l">step-by-step lessons</div></div>
+            <div className="stat"><div className="stat-v">{diagrams}</div><div className="stat-l">interactive diagrams</div></div>
+            <div className="stat"><div className="stat-v">{simulators}</div><div className="stat-l">simulators & playgrounds</div></div>
+            <div className="stat"><div className="stat-v">{roadmaps.length}</div><div className="stat-l">career & interview roadmaps</div></div>
+          </div>
+          <div>
+            <div className="small muted" style={{ marginBottom: 6 }}>Your progress</div>
+            <ProgressBar ids={allIds} />
+          </div>
           <ResetProgress />
         </div>
       </section>
 
-      <h2 className="section-title">Learning tracks</h2>
+      <div className="section-head">
+        <div>
+          <h2>Learning tracks</h2>
+          <p>Pick a track, or follow a roadmap below. Every lesson ends with interview questions.</p>
+        </div>
+      </div>
       <div className="grid">
-        {tracks.map((t, i) => (
-          <Link key={t.id} href={`/${t.id}`} className="card card-link">
+        {tracks.map((t) => (
+          <Link key={t.id} href={`/${t.id}`} className="card card-link" data-track={t.id}>
             <div className="card-top">
-              <span className="num-badge">{String(i + 1).padStart(2, "0")}</span>
-              <span className="card-icon">{t.icon}</span>
+              <span className="icon-tile">{t.icon}</span>
+              <span className="card-meta"><span><b>{t.topics.length}</b> lessons</span></span>
             </div>
             <h3>{t.title}</h3>
-            <p className="muted">{t.blurb}</p>
+            <p>{t.blurb}</p>
             <div className="card-foot">
-              <span className="small muted">{t.topics.length} lessons</span>
               <ProgressBar ids={t.topics.map((x) => topicKey(t.id, x.slug))} />
             </div>
           </Link>
         ))}
       </div>
 
-      <h2 className="section-title">Roadmaps</h2>
+      <div className="section-head">
+        <div>
+          <h2>Roadmaps</h2>
+          <p>Structured plans you can tick off: interview prep, Staff+ growth and the move into AI engineering.</p>
+        </div>
+        <Link href="/roadmaps" className="btn">All roadmaps →</Link>
+      </div>
       <div className="grid">
         {roadmaps.map((r) => (
           <Link key={r.slug} href={`/roadmaps/${r.slug}`} className="card card-link">
             <div className="card-top">
-              <span className="card-icon">{r.icon}</span>
+              <span className="icon-tile">{r.icon}</span>
+              <span className="card-meta"><span><b>{r.phases.length}</b> phases</span><span><b>{r.phases.reduce((a, p) => a + p.items.length, 0)}</b> milestones</span></span>
             </div>
             <h3>{r.title}</h3>
-            <p className="muted">{r.summary}</p>
+            <p>{r.summary}</p>
             <div className="card-foot">
-              <span className="small muted">{r.phases.length} phases</span>
               <ProgressBar ids={r.phases.flatMap((p) => p.items.map((i) => i.id))} />
             </div>
           </Link>

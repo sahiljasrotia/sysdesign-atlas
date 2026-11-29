@@ -121,7 +121,7 @@ export function GeoPlayground() {
         {res.cells.map((c, i) => <rect key={`c${i}`} x={c.x} y={c.y} width={c.s} height={c.s} fill="color-mix(in srgb, var(--accent) 12%, transparent)" stroke="var(--accent)" strokeWidth={0.3} />)}
         {pts.map((p) => {
           const found = res.found.some((f) => f.id === p.id); const scanned = res.scanned.has(p.id); const miss = !found && inR(p);
-          return <circle key={p.id} cx={p.x} cy={p.y} r={found ? 0.8 : 0.45} fill={miss ? "var(--accent-ink)" : found ? "var(--ok)" : scanned ? "#b8862b" : "var(--muted)"} opacity={found || miss ? 1 : scanned ? 0.8 : 0.35} />;
+          return <circle key={p.id} cx={p.x} cy={p.y} r={found ? 0.8 : 0.45} fill={miss ? "var(--bad-ink)" : found ? "var(--ok)" : scanned ? "#b8862b" : "var(--muted)"} opacity={found || miss ? 1 : scanned ? 0.8 : 0.35} />;
         })}
         <circle cx={q.x} cy={q.y} r={radius} fill="none" stroke="var(--text)" strokeWidth={0.3} strokeDasharray="1 0.6" />
         <circle cx={q.x} cy={q.y} r={1} className="w-query" />

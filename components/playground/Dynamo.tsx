@@ -224,7 +224,7 @@ export function DynamoPlayground() {
       )}
       <div className="rd-db">
         <div className="rd-db-head"><b>Throttled requests per tick</b><span className="small muted">counter = {s.counter.value} (expected {s.counter.expected})</span></div>
-        <div className="rd-chart">{s.hist.map((v, i) => <span key={i} style={{ height: `${(v / maxT) * 100}%`, background: v ? "var(--accent)" : "var(--ok)" }} />)}</div>
+        <div className="rd-chart">{s.hist.map((v, i) => <span key={i} style={{ height: `${(v / maxT) * 100}%`, background: v ? "var(--bad)" : "var(--ok)" }} />)}</div>
       </div>
     </Shell>
   );

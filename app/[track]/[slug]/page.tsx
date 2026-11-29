@@ -26,7 +26,7 @@ export default async function TopicPage({ params }: P) {
   const next = track.topics[idx + 1];
 
   return (
-    <>
+    <div data-track={track.id}>
       <div className="crumbs">
         <Link href="/">Home</Link> / <Link href={`/${track.id}`}>{track.short}</Link> / {topic.title}
       </div>
@@ -41,6 +41,6 @@ export default async function TopicPage({ params }: P) {
         viz={visuals[topicKey(track.id, topic.slug)]}
         widget={widgets[topicKey(track.id, topic.slug)]}
       />
-    </>
+    </div>
   );
 }

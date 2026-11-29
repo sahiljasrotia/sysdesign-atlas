@@ -186,7 +186,7 @@ export function GatewayPlayground() {
       <div className="rd-db">
         <div className="rd-db-head"><b>Upstream calls per tick</b><span className="small muted">dashed line = service capacity</span></div>
         <div className="rd-chart" style={{ position: "relative" }}>
-          {s.hist.map((h, i) => <span key={i} style={{ height: `${(h.up / maxH) * 100}%`, background: h.up > cap ? "var(--accent)" : "var(--ok)" }} />)}
+          {s.hist.map((h, i) => <span key={i} style={{ height: `${(h.up / maxH) * 100}%`, background: h.up > cap ? "var(--bad)" : "var(--ok)" }} />)}
           <div style={{ position: "absolute", left: 0, right: 0, bottom: `${(cap / maxH) * 100}%`, borderTop: "2px dashed var(--text)" }} />
         </div>
       </div>

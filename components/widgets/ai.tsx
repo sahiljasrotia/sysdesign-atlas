@@ -389,7 +389,7 @@ export function PrecisionRecall() {
     <div className="widget">
       <svg viewBox="0 0 250 110" className="w-svg">
         {h0.map((c, b) => <rect key={`a${b}`} x={b * 10} y={60 - (c / max0) * 55} width={9} height={(c / max0) * 55} fill="var(--ok)" opacity={0.7} />)}
-        {h1.map((c, b) => <rect key={`b${b}`} x={b * 10} y={105 - (c / max1) * 40} width={9} height={(c / max1) * 40} fill="var(--accent)" opacity={0.85} />)}
+        {h1.map((c, b) => <rect key={`b${b}`} x={b * 10} y={105 - (c / max1) * 40} width={9} height={(c / max1) * 40} fill="var(--bad)" opacity={0.85} />)}
         <line x1={t * 250} x2={t * 250} y1={0} y2={110} className="w-threshold" />
         <text x={4} y={10} className="w-hist-label">legit (980)</text>
         <text x={4} y={72} className="w-hist-label">fraud (20)</text>

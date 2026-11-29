@@ -312,7 +312,7 @@ export function RedisPlayground() {
                 <span className={`rd-node ${sh.masterUp ? "is-up" : "is-down"}`}>master {sh.masterUp ? "●" : sh.failover ? `✕ failover ${sh.failover}` : "✕"}</span>
                 {s.cfg.replicas && <span className="rd-node is-rep">replica · lag {sh.counter - sh.replicaCounter}</span>}
               </div>
-              <div className="rd-meter" title="ops vs capacity"><div style={{ width: `${load}%`, background: load >= 100 ? "var(--accent)" : "var(--ok)" }} /></div>
+              <div className="rd-meter" title="ops vs capacity"><div style={{ width: `${load}%`, background: load >= 100 ? "var(--bad)" : "var(--ok)" }} /></div>
               <div className="small muted">{sh.ops} ops · {sh.keys.size}/{s.cfg.maxKeys} keys</div>
               <div className="rd-keys">
                 {keys.map(([k, e]) => {
@@ -328,7 +328,7 @@ export function RedisPlayground() {
       <div className="rd-db">
         <div className="rd-db-head"><b>🗄️ Database reads per tick</b><span className="small muted">peak {s.stats.dbPeak}</span></div>
         <div className="rd-chart">
-          {s.dbHistory.map((v, i) => <span key={i} style={{ height: `${(v / maxDb) * 100}%`, background: v > 30 ? "var(--accent)" : "var(--ok)" }} />)}
+          {s.dbHistory.map((v, i) => <span key={i} style={{ height: `${(v / maxDb) * 100}%`, background: v > 30 ? "var(--bad)" : "var(--ok)" }} />)}
         </div>
       </div>
       <div className="rd-lock">

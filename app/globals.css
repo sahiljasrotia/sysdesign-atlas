@@ -263,7 +263,7 @@ tr:last-child td { border-bottom: 0; }
 .question-card h2 { font-size: 1.5rem; margin: 12px 0; }
 .timer { display: flex; align-items: center; gap: 10px; margin: 18px 0; }
 .timer > span { font-size: 2.4rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-right: 8px; }
-.timer .danger { color: var(--accent); }
+.timer .danger { color: var(--bad); }
 
 @media (max-width: 900px) {
   .lesson-grid, .practice { grid-template-columns: 1fr; }

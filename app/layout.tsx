@@ -1,21 +1,27 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Inter, Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "./visuals.css";
 import "./playground.css";
+import "./theme.css";
 import { ProgressProvider } from "@/components/Progress";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { NavBar } from "@/components/NavBar";
 import { tracks } from "@/data/tracks";
 
+const inter = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-head", display: "swap", weight: ["500", "600", "700"] });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "SysDesign Atlas — HLD, LLD & AI System Design for Senior Engineers",
+  title: "SysDesign Atlas · HLD, LLD & AI System Design for Senior Engineers",
   description:
-    "Bite-sized lessons and roadmaps for 9+ year engineers: distributed systems, HLD case studies, LLD, AI/LLM system design.",
+    "Interactive lessons, technology playgrounds and roadmaps for 9+ year engineers: distributed systems, HLD, LLD, AI/LLM system design.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const navTracks = tracks.map((t) => ({ id: t.id, short: t.short, icon: t.icon }));
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning>
+    <html lang="en" data-theme="light" suppressHydrationWarning className={`${inter.variable} ${grotesk.variable} ${mono.variable}`}>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -25,29 +31,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <ProgressProvider>
-          <header className="topbar">
-            <div className="container topbar-inner">
-              <Link href="/" className="brand">
-                <span className="brand-mark">◆</span>
-                <span>
-                  SysDesign <b>Atlas</b>
-                </span>
-              </Link>
-              <nav className="nav">
-                {tracks.map((t) => (
-                  <Link key={t.id} href={`/${t.id}`}>
-                    {t.short}
-                  </Link>
-                ))}
-                <Link href="/roadmaps">Roadmaps</Link>
-                <Link href="/practice">Practice</Link>
-              </nav>
-              <ThemeToggle />
-            </div>
-          </header>
+          <NavBar tracks={navTracks} />
           <main className="container main">{children}</main>
-          <footer className="container footer muted small">
-            Built for senior engineers · progress is saved locally in your browser.
+          <footer className="site-footer">
+            <div className="container footer-inner">
+              <div>
+                <div className="brand footer-brand"><span className="brand-mark">◆</span><span>SysDesign <b>Atlas</b></span></div>
+                <p className="small muted">Interactive system design for senior engineers. Progress is saved locally in your browser.</p>
+              </div>
+              <div className="footer-links small">
+                {navTracks.map((t) => <a key={t.id} href={`/${t.id}`}>{t.short}</a>)}
+                <a href="/roadmaps">Roadmaps</a>
+                <a href="/practice">Practice</a>
+              </div>
+            </div>
           </footer>
         </ProgressProvider>
       </body>

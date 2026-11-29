@@ -259,7 +259,7 @@ export function LoadBalancerSim() {
         {active.map((a, i) => (
           <div key={i} className="w-server">
             <div className="w-server-bar">
-              <div style={{ height: `${(a / maxBar) * 100}%`, background: i === SLOW ? "var(--accent)" : "var(--ok)" }} />
+              <div style={{ height: `${(a / maxBar) * 100}%`, background: i === SLOW ? "var(--bad)" : "var(--ok)" }} />
               <div className="w-peak" style={{ bottom: `${(state.peak[i] / maxBar) * 100}%` }} title="peak" />
             </div>
             <b>{a}</b>
