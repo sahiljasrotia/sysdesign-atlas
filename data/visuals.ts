@@ -806,7 +806,7 @@ Object.assign(visuals, {
       "cam|Stadium feed|client|0,1|Fibre + satellite / bonded cellular",
       "booth|Commentary booths|user|0,3|Hindi, English, Tamil, Telugu… (often remote)",
       "aenc|Audio encoders|ml|1,3|One AAC track per language, timestamp-aligned; fallback to stadium sound",
-      "enc1|Primary encoder|gpu|1,0|Region A, ABR ladder 240p–1080p",
+      "enc1|Primary encoder|gpu|1,0|Region A, ABR ladder 240p · 360p · 480p · 720p · 1080p · 2K · 4K (aligned GOPs)",
       "enc2|Backup encoder|gpu|1,2|Region B, timestamp-aligned output",
       "org|Packager + origin|storage|1,1|CMAF segments + manifests, DVR window",
       "shield|Origin shield|cache|2,1|Request collapsing: 1 fetch per segment",
@@ -826,7 +826,7 @@ Object.assign(visuals, {
       { name: "Encoder failover", path: "cam>enc2>org>shield>cdnA>v" },
       { name: "Commentary audio", path: "booth>aenc>org>shield>cdnA>v" },
     ],
-    focus: ["v cdnA cdnB auth", "cam enc1 enc2 org", "booth aenc org shield v", "org shield cdnA cdnB steer v", "v auth drm cfg", "steer cdnA cdnB cfg qoe v", "qoe steer"],
+    focus: ["v cdnA cdnB auth", "cam enc1 enc2 org", "enc1 enc2 org cdnA cdnB v", "v cdnA cdnB steer qoe", "booth aenc org shield v", "org shield cdnA cdnB steer v", "v auth drm cfg", "steer cdnA cdnB cfg qoe v", "qoe steer"],
   },
   "hld/dropbox": {
     nodes: [
