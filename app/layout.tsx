@@ -7,6 +7,7 @@ import "./theme.css";
 import { ProgressProvider } from "@/components/Progress";
 import { NavBar } from "@/components/NavBar";
 import { tracks } from "@/data/tracks";
+import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-head", display: "swap", weight: ["500", "600", "700"] });
@@ -58,6 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           </footer>
         </ProgressProvider>
+        <Analytics />
       </body>
     </html>
   );
