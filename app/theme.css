@@ -278,6 +278,11 @@ table th { background: var(--panel-2); color: var(--muted); }
 .footer-linkedin:hover { color: #fff; filter: brightness(1.1); }
 .footer-portfolio { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 600; vertical-align: 1px; }
 .footer-portfolio:hover { color: #fff; filter: brightness(1.1); }
+.footer-youtube, .footer-javaloom { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; color: #fff; font-weight: 600; vertical-align: 1px; }
+.footer-youtube { background: #ff0000; }
+.footer-javaloom { background: linear-gradient(135deg, #e76f00, #5382a1); }
+.footer-youtube:hover, .footer-javaloom:hover { color: #fff; filter: brightness(1.1); }
+.footer-author { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 @media (max-width: 900px) {
   .hero2 { grid-template-columns: 1fr; padding-top: 24px; }
