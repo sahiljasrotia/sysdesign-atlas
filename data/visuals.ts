@@ -1116,6 +1116,98 @@ Object.assign(visuals, {
   },
 } as Record<string, VizSpec>);
 
+/* ───────────── Migrations ───────────── */
+Object.assign(visuals, {
+  "hld/zero-downtime-db-migration": {
+    groups: ["Forward sync (old → new)|3,0,3,1", "Safety nets|3,2,2,1"],
+    nodes: [
+      "app|App servers|service|0,1|Every read and write goes through the data-access layer",
+      "dal|Data-access layer|lb|1,1|Flags: write target, read % to new, shadow reads, pause writes",
+      "flags|Flag service|state|1,2|Changes take effect in seconds, no deploy",
+      "old|Old DB|db|2,0|Source of truth until cutover; its WAL/binlog feeds CDC",
+      "bf|Backfill job|worker|2,2|Copies the snapshot in throttled primary-key chunks (insert-if-absent)",
+      "cdc|CDC connector|worker|3,0|Debezium / DMS: reads the log from the snapshot position",
+      "k|Kafka|queue|4,0|Keyed by primary key, so each row's changes stay in order",
+      "tx|Transformer|service|5,0|Old schema → new model; idempotent upserts",
+      "new|New DB|db|5,1|Gets the backfill + every change; source of truth after cutover",
+      "ver|Verifier|monitor|3,2|Row counts, chunk checksums, shadow-read mismatch reports",
+      "rev|Reverse CDC|worker|4,2|New → old during the rollback window",
+    ],
+    edges: [
+      "app>dal", "flags>dal|flags", "dal>old|reads + writes", "dal>new|read % · writes after cutover",
+      "old~>cdc|WAL / binlog", "cdc~>k", "k~>tx", "tx>new|upsert",
+      "old>bf|snapshot", "bf>new|bulk insert",
+      "ver>old|checksums", "ver>new|checksums",
+      "new~>rev|changes", "rev~>old|keep old current",
+    ],
+    flows: [
+      { name: "Write before cutover → CDC", path: "app>dal>old>cdc>k>tx>new" },
+      { name: "Backfill copy", path: "old>bf>new" },
+      { name: "Shadow read", path: "app>dal>old>dal>new" },
+      { name: "After cutover + reverse sync", path: "app>dal>new>rev>old" },
+    ],
+    focus: ["app dal old new", "app dal flags", "old bf cdc k tx new", "ver old new dal", "dal new flags", "dal flags cdc new", "rev new old", "tx new cdc", "old cdc k tx bf"],
+    simFor: [2, 3, 4, 5, 6],
+  },
+  "hld/online-schema-change": {
+    nodes: [
+      "app|App (v1 + v2)|service|0,1|Rolling deploy: both code versions run at once",
+      "db|users table|db|1,1|name (old) + full_name (new) during the transition",
+      "bf|Batch backfill|worker|1,0|5K rows per batch, throttled on replica lag",
+      "bin|Binlog|queue|2,1|Ongoing changes during the copy",
+      "ghost|gh-ost|worker|2,0|Shadow table + binlog tail + atomic rename",
+      "shadow|Shadow table|db|3,0|New schema, swapped in by RENAME at cutover",
+      "rep|Replicas|db|2,2|Replica lag is the throttle signal",
+      "lint|Migration CI|monitor|0,2|Blocks dangerous DDL; sets lock_timeout",
+    ],
+    edges: ["app>db|write both columns", "bf>db|copy name → full_name", "db~>bin", "bin~>ghost", "ghost>shadow|copy + apply", "db~>rep|replication", "rep~>ghost|lag → throttle", "lint>db|reviewed DDL"],
+    flows: [
+      { name: "Expand / contract write", path: "app>db>rep" },
+      { name: "gh-ost copy + catch-up", path: "db>bin>ghost>shadow" },
+    ],
+    focus: ["db lint app", "app db bf", "ghost shadow bin rep", "lint app db"],
+  },
+  "hld/live-resharding": {
+    nodes: [
+      "c|Clients|client|0,1|",
+      "r|Router|lb|1,1|Caches the routing table with its version",
+      "cfg|Routing table|state|1,0|etcd / ZooKeeper: key range → shard, versioned",
+      "s1|Shard 1 (source)|db|2,0|Owns range A–M until cutover",
+      "s2|Shard 2|db|2,2|Untouched while range G–M moves",
+      "cp|Range copier|worker|3,0|Snapshot of the range + filtered log catch-up",
+      "n1|Shard 1b (new)|db|4,0|Target for range G–M",
+      "ver|Verifier|monitor|3,1|Checksums per range",
+    ],
+    edges: ["c>r", "cfg~>r|watch", "r>s1", "r>s2", "r>n1|after cutover", "s1>cp|snapshot + changes", "cp>n1", "ver>s1", "ver>n1"],
+    flows: [
+      { name: "Request routing", path: "c>r>s1" },
+      { name: "Range move", path: "s1>cp>n1" },
+      { name: "After cutover", path: "c>r>n1" },
+    ],
+    focus: ["s1 s2 r", "r cfg", "s1 cp n1 ver cfg", "r s1 n1 cfg"],
+  },
+  "hld/monolith-to-microservices": {
+    nodes: [
+      "u|Clients|client|0,1|",
+      "gw|Edge router|lb|1,1|Routes by path, % or tenant",
+      "cmp|Parallel-run comparer|monitor|1,2|Mirrors traffic, compares old vs new responses",
+      "mono|Monolith|service|2,0|Shrinks with each extracted capability",
+      "acl|Anti-corruption layer|service|2,1|Translates the legacy model",
+      "svc|New service|service|2,2|One business capability, own deploys",
+      "mdb|Shared DB|db|3,0|Tables the monolith still uses",
+      "cdc|CDC / events|queue|4,1|Keeps both sides in sync during the transition",
+      "sdb|Service DB|db|3,2|Owned only by the new service",
+    ],
+    edges: ["u>gw", "gw>mono|most routes", "gw>svc|strangled routes", "mono>mdb", "svc>sdb", "svc>acl", "acl>mono|legacy calls", "mdb~>cdc|changes", "cdc~>sdb|backfill + sync", "gw~>cmp|mirror", "cmp>svc"],
+    flows: [
+      { name: "Strangled request", path: "u>gw>svc>sdb" },
+      { name: "Legacy request", path: "u>gw>mono>mdb" },
+      { name: "Data sync", path: "mdb>cdc>sdb" },
+    ],
+    focus: ["gw mono svc", "mdb cdc sdb acl", "gw cmp svc mono", "svc mono"],
+  },
+} as Record<string, VizSpec>);
+
 /** Interactive simulators keyed by "trackId/slug". */
 export const widgets: Record<string, string> = {
   "fundamentals/back-of-envelope": "estimate",
@@ -1135,6 +1227,8 @@ export const widgets: Record<string, string> = {
   "deep-dives/geo-search": "geo-pg",
   "patterns/realtime-updates": "realtime",
   "hld/live-sports-streaming": "live-pg",
+  "hld/zero-downtime-db-migration": "mig-pg",
+  "hld/live-resharding": "ring",
   "patterns/dealing-with-contention": "postgres-pg",
   "patterns/multi-step-processes": "temporal-pg",
   "patterns/scaling-reads": "redis-pg",

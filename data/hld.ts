@@ -563,4 +563,340 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
     ],
     questions: ["How do you protect the system from a team emitting a userId label?"],
   },
+  {
+    slug: "zero-downtime-db-migration",
+    title: "Zero-Downtime Database Migration",
+    level: "Staff+",
+    minutes: 26,
+    summary:
+      "Move a live system from an old database to a new one (same engine or a different one) with no failed requests and no lost data: snapshot + backfill, CDC sync, verification and shadow reads, gradual read cutover, a drained write cutover and a reversible rollback window.",
+    tags: ["migration", "cdc", "zero-downtime", "cutover", "backfill"],
+    sections: [
+      {
+        h: "Requirements & what 'zero downtime' means",
+        items: [
+          "Clarify **what moves**: same engine (Postgres 12 → 16, on-prem → RDS, one cluster → another) or a **different model** (MySQL → DynamoDB/Cassandra), which adds schema/data-model translation.",
+          "Get the numbers: data size (e.g. **5 TB**), write rate (e.g. **20K writes/s**), read rate, and how many services touch the database directly.",
+          "Agree on the definition: **no failed requests, no lost or duplicated writes, no wrong reads**. A pause of a few seconds where writes wait (not fail) is usually acceptable. Confirm it.",
+          "Non-negotiables: every step must be **observable and reversible**, the migration must not slow production down, and there must be a rollback path even after cutover.",
+        ],
+      },
+      {
+        h: "Step 0: Prepare: one data-access layer + flags",
+        items: [
+          "Route every query through a single **data-access layer** (repository/DAO or a proxy). Direct SQL from five services makes a controlled cutover impossible.",
+          "Put **feature flags** in that layer: write target (old/new), read percentage to new, shadow-read on/off, and a kill switch. Flags change in seconds without a deploy.",
+          "Provision the new database, create the schema (or the new data model), and set up dashboards: replication lag, error rate, p99 latency on both sides.",
+          "**Freeze schema changes (DDL)** on the old database for the duration, or make the pipeline understand both versions.",
+        ],
+      },
+      {
+        h: "Step 1: Snapshot, backfill and change data capture",
+        items: [
+          "Take a **consistent snapshot** and record its **log position** (Postgres LSN / MySQL binlog GTID). Everything before that point comes from the snapshot, everything after from the change stream.",
+          "**Backfill** the snapshot into the new DB in chunks (by primary-key range), **throttled** so production latency doesn't move. Use insert-if-absent so the copy never overwrites newer data. Run it from a replica if you can.",
+          "Start **CDC** (Debezium / DMS / Datastream) from the recorded position: it reads the old DB's WAL/binlog and publishes every insert, update and **delete** to Kafka, keyed by primary key so each row's changes stay in order.",
+          "A **transformer** maps old schema → new schema and applies changes as **idempotent upserts** (replaying a change twice is harmless).",
+          "**Catch-up math**: changes queue while the backfill runs; CDC must apply faster than the write rate or it never catches up. 5 TB at 200 MB/s ≈ 7 h of backfill; at 20K writes/s that's ~500M queued changes to replay.",
+          "**Why not app dual-writes?** Writing old then new from the app has no shared transaction: a crash or timeout between the two leaves them different, concurrent writes can land in different orders, and deletes racing the backfill can bring rows back. CDC follows the database's own commit order.",
+        ],
+      },
+      {
+        h: "Step 2: Verify: counts, checksums and shadow reads",
+        items: [
+          "**Row counts** per table and **checksums per primary-key chunk** (e.g. hash of 10K rows) on both sides; re-check only chunks that differ.",
+          "**Shadow reads**: the data-access layer serves every read from the old DB, and in the background also reads the new DB and compares. Mismatches are logged with the row key; users are never affected.",
+          "Exclude rows that are **in flight** (changed within the current CDC lag) from comparisons, or you'll chase false alarms.",
+          "Don't move on until mismatches are **zero for a sustained period** (hours to days, including a peak traffic window).",
+          "For a different data model, also verify **business invariants** (order total = sum of line items, every user has a profile) rather than only row equality.",
+        ],
+      },
+      {
+        h: "Step 3: Move reads gradually",
+        items: [
+          "Shift reads to the new DB by flag: **1% → 10% → 50% → 100%**, by user/tenant hash so the same user is consistently routed.",
+          "Watch error rate, p99 latency and shadow mismatches at each step; one flag flip moves reads back.",
+          "**Read-your-writes**: writes still go to the old DB, and CDC lag is maybe 100–500 ms, so a user may not see their own change on the new DB. Pin a user's reads to the old DB for a few seconds after they write, or keep lag tiny.",
+          "Warm the new DB's caches/buffer pool before big steps; a cold database at 100% reads looks like a failed migration.",
+        ],
+      },
+      {
+        h: "Step 4: Move writes: the cutover",
+        items: [
+          "The only moment with real risk: two databases must never both accept writes for the same row.",
+          "**Pause & drain**: hold incoming writes in the app (queue or short wait, not errors), wait until CDC lag = **0**, flip the write flag, release the held writes to the new DB. Typically **1–5 seconds**.",
+          "Give the pause a **timeout** (e.g. 10 s) with automatic abort: if lag doesn't reach zero, release writes back to the old DB and retry later. A failed cutover should be boring.",
+          "Before flipping: move **ID sequences / auto-increment counters** past the old maximum (plus a gap), or new inserts collide with copied rows.",
+          "Flipping **without** draining means in-flight old changes land after newer writes on the new DB: silent **lost updates**.",
+          "Alternative with no pause at all: cut over **per shard or per tenant**, so only a sliver of traffic is ever mid-switch.",
+        ],
+      },
+      {
+        h: "Step 5: Rollback window and decommission",
+        items: [
+          "Immediately start **reverse CDC (new → old)** so the old DB stays current. Rollback is then the same drained flip in the other direction.",
+          "Without reverse sync, rolling back loses every write made since cutover, which means you effectively have no rollback.",
+          "Keep the window open for **days to weeks** (through a month-end, a sale, a release cycle). Then stop reverse sync, remove the old code paths and flags, take a final backup and decommission.",
+          "This is the classic **expand → migrate → contract** shape: add the new thing, move traffic, remove the old thing.",
+        ],
+      },
+      {
+        h: "Same engine vs different engine",
+        items: [
+          "**Same engine**: native replication often does most of the work: a logical replica (Postgres logical replication, MySQL replica) acts as the CDC + backfill; cutover is promoting it. Version upgrades can use this to avoid in-place upgrades.",
+          "**Different engine / data model** (SQL → NoSQL): design the new model from access patterns first; the transformer denormalizes (joins become nested items), and multi-row transactions become single-item writes or need new invariants.",
+          "Cross-engine type mismatches bite: timestamps and time zones, decimal precision, collation/case sensitivity, NULL vs missing attribute, max item sizes.",
+          "Managed tools (AWS DMS, Google Datastream, Debezium + Kafka Connect) handle snapshot + CDC; you still own verification, cutover and rollback.",
+        ],
+      },
+      {
+        h: "Edge cases that sink migrations",
+        items: [
+          "**Deletes**: a copy without CDC keeps deleted rows forever; a dual-write delete that races the backfill resurrects them.",
+          "**Replication slot / binlog retention**: if CDC stalls, Postgres keeps WAL until the disk fills; MySQL may purge binlogs before you read them. Alert on slot lag and retention.",
+          "**Large transactions & hot rows**: one transaction updating 1M rows arrives as 1M events; partition by primary key so per-row order holds.",
+          "**Triggers, stored procedures, cron jobs and ad-hoc scripts** writing to the old DB bypass your data-access layer; CDC catches them, dual writes don't.",
+          "**Caches and search indexes** fed from the old DB must be repointed; otherwise they serve stale data after cutover.",
+          "**Foreign keys and indexes**: disable/defer on the new DB during the backfill and rebuild after, often 3–10× faster.",
+          "**Long-running backfill vs production**: throttle by observed p99 latency of the source, not a fixed rate.",
+        ],
+      },
+    ],
+    tradeoffs: [
+      ["Log-based CDC (Debezium/DMS)", "Default: captures every write path in commit order, no app changes", "Connector ops, WAL/binlog retention risk, eventual consistency (lag)"],
+      ["App dual-write", "No CDC available, or new model needs app logic to build", "Drift on partial failures and races; needs a reconciliation job"],
+      ["Native replication + promote", "Same engine (version upgrade, new cluster)", "Limited transformation; still need a drained switchover"],
+      ["Pause & drain cutover", "Most migrations: simple, provably no lost writes", "A few seconds of held writes; needs a timeout and abort"],
+      ["Per-tenant / per-shard cutover", "Strict no-pause requirement or huge blast radius", "Router must know who has moved; longer migration overall"],
+      ["Big-bang with maintenance window", "Small internal systems where an hour offline is fine", "Downtime, and a risky one-shot switch with weak rollback"],
+    ],
+    questions: [
+      "Migrate a 5 TB Postgres orders database to a new cluster with zero downtime. Walk through every phase.",
+      "Why is app-level dual writing dangerous? When would you still use it?",
+      "Your CDC lag is 2 minutes and won't go down. What do you check, and can you cut over?",
+      "How do you prove the two databases contain the same data while writes are still happening?",
+      "After cutover, latency on the new DB doubles. How do you roll back without losing writes made since cutover?",
+      "Migrate from MySQL to DynamoDB. What changes compared with a same-engine migration?",
+      "What happens to auto-increment IDs, sequences and foreign keys during the move?",
+    ],
+    staff: [
+      "Treats it as a program, not a script: phases with entry/exit criteria, owners, dashboards and a rehearsed rollback for each step.",
+      "Designs the data-access layer and flags first, and pushes for CDC over dual writes, with reconciliation as a permanent safety net.",
+      "Quantifies catch-up time (backfill duration × write rate vs CDC throughput) and the cutover pause, and gets the business to sign off on them.",
+      "Plans the long tail: other services, scripts, caches, analytics jobs and backups that still point at the old database.",
+    ],
+    code: {
+      lang: "ts",
+      src: `// Data-access layer: every query goes through here, controlled by flags.
+async function write(row: Row) {
+  if (flags.writesPaused) await waitUntil(() => !flags.writesPaused, { timeoutMs: 10_000 });
+  return flags.writeTarget === "new" ? newDb.upsert(row) : oldDb.upsert(row);
+}
+
+async function read(id: string, userId: string) {
+  const useNew = hash(userId) % 100 < flags.readPctNew && !recentlyWrote(userId);
+  const primary = useNew ? newDb : oldDb;
+  const result = await primary.get(id);
+  if (flags.shadowReads) {
+    const other = useNew ? oldDb : newDb;
+    void other.get(id).then((r) => { if (!equal(r, result)) metrics.mismatch(id); });
+  }
+  return result;
+}
+
+// Cutover: pause, drain CDC lag to zero, flip, release. Abort on timeout.
+async function cutover() {
+  flags.writesPaused = true;
+  try {
+    await waitUntil(() => cdc.lag() === 0, { timeoutMs: 10_000 });
+    await newDb.setSequence("orders_id_seq", (await oldDb.maxId("orders")) + 1_000);
+    flags.writeTarget = "new";
+    await reverseCdc.start();          // keeps the old DB current for rollback
+  } finally {
+    flags.writesPaused = false;        // on timeout, writes resume on the old DB
+  }
+}`,
+    },
+  },
+  {
+    slug: "online-schema-change",
+    title: "Zero-Downtime Schema Changes (Expand / Contract)",
+    level: "Advanced",
+    minutes: 16,
+    summary:
+      "Rename a column, change a type or split a table on a large, busy database without locking it or breaking running code: expand/contract, batched backfills, online DDL tools (gh-ost, pt-osc) and backward-compatible deploys.",
+    tags: ["migration", "schema", "zero-downtime", "ddl"],
+    sections: [
+      {
+        h: "Why a simple ALTER TABLE can take you down",
+        items: [
+          "Many DDL operations **lock or rewrite the whole table**. On a 500 GB table that's minutes to hours with writes blocked.",
+          "Even 'fast' DDL needs a brief exclusive lock; if a long-running query holds the table, the ALTER waits, and **every query behind it queues**, which can cause an outage.",
+          "During any rolling deploy, **old and new versions of the code run at the same time**, so the schema must work for both.",
+          "Set a **lock timeout** (e.g. `lock_timeout = '2s'`) on DDL so it fails fast and retries instead of blocking traffic.",
+        ],
+      },
+      {
+        h: "Expand / contract (parallel change)",
+        items: [
+          "Example: rename `name` → `full_name`. Never rename in place.",
+          "**Expand**: add `full_name` (nullable, no default rewrite). Deploy code that **writes both** columns and still reads `name`.",
+          "**Backfill**: copy `name` → `full_name` in small batches (e.g. 5K rows, sleep between batches), throttled by replica lag.",
+          "**Switch reads**: deploy code that reads `full_name` (behind a flag), verify, then stop writing `name`.",
+          "**Contract**: after a safe period, drop `name`. Each step is a separate, reversible deploy.",
+        ],
+      },
+      {
+        h: "Online DDL tools for big tables",
+        items: [
+          "**gh-ost** (GitHub, MySQL): creates a shadow table with the new schema, copies rows in chunks, tails the **binlog** to apply ongoing changes, then does a quick atomic **table rename** at cutover. Throttles on replica lag and can be paused.",
+          "**pt-online-schema-change** (Percona): same idea but uses triggers to capture changes, which adds write load.",
+          "Postgres: many changes are online already (add nullable column, `CREATE INDEX CONCURRENTLY`); add `NOT NULL` as a `CHECK ... NOT VALID` constraint, then `VALIDATE` it separately to avoid a long lock.",
+          "Managed: PlanetScale/Vitess deploy requests, Aurora fast DDL, Spanner schema updates run in the background.",
+        ],
+      },
+      {
+        h: "Process and guardrails",
+        items: [
+          "Migrations run as **separate, reviewed steps** from code deploys, with lint rules that block dangerous DDL (drop column in use, non-concurrent index, type changes).",
+          "Always ship code that tolerates both schemas **before** the schema changes, and contract only after all old code is gone.",
+          "Track migrations per environment; test against a production-sized copy to measure duration.",
+        ],
+      },
+    ],
+    tradeoffs: [
+      ["Expand / contract", "Renames, type changes, splitting columns or tables", "Several deploys and temporary duplicate data"],
+      ["Online DDL tool (gh-ost)", "Large MySQL tables needing a rewrite", "Extra disk for the shadow table, long copy time, cutover rename"],
+      ["Native online DDL", "Supported operations (add nullable column, concurrent index)", "Engine-specific rules; some changes still rewrite the table"],
+      ["Direct ALTER in a maintenance window", "Small tables or tolerable downtime", "Locks and downtime; risky on big tables"],
+    ],
+    questions: [
+      "Rename a column on a 2 billion row table used by 30 services without downtime.",
+      "Why can a 'fast' ALTER TABLE still cause an outage?",
+      "Add a NOT NULL column with a default to a huge Postgres table safely.",
+      "How does gh-ost apply changes that happen during the copy, and how does it cut over?",
+    ],
+    staff: [
+      "Builds a paved road: migration linting, lock timeouts, automatic throttling on replica lag, and a standard expand/contract checklist teams follow.",
+    ],
+  },
+  {
+    slug: "live-resharding",
+    title: "Re-sharding a Live Database (4 → 16 shards)",
+    level: "Staff+",
+    minutes: 18,
+    summary:
+      "Split hot or full shards while traffic keeps flowing: logical vs physical shards, routing tables, copying a key range with CDC catch-up, per-range cutover and avoiding double ownership.",
+    tags: ["sharding", "migration", "zero-downtime", "consistent-hashing"],
+    sections: [
+      {
+        h: "When and why",
+        items: [
+          "A shard is too **big** (disk, backup time), too **hot** (one celebrity tenant) or you're growing and need more write throughput.",
+          "Re-sharding is a migration of **part** of the data: the same snapshot → catch-up → verify → cutover pattern, but per key range and many times over.",
+          "Plan ahead: **many logical shards** (e.g. 4,096) mapped onto few physical servers. Growth then means moving whole logical shards, not rehashing every key.",
+        ],
+      },
+      {
+        h: "Routing",
+        items: [
+          "A **routing table** maps key ranges (or logical shards) → physical shard; it lives in a strongly consistent store (etcd/ZooKeeper) and is cached by routers or clients with a version number.",
+          "With `hash % N`, changing N moves almost every key. With **consistent hashing** or range-based logical shards, adding capacity moves only the affected ranges (~1/N of data).",
+          "Requests carry the routing-table version; a shard that no longer owns a key rejects the request ('moved'), and the client refreshes its table and retries.",
+        ],
+      },
+      {
+        h: "Moving one range without downtime",
+        items: [
+          "**Copy**: snapshot the range from the source shard and bulk-load it into the target.",
+          "**Catch up**: stream the source's changes for that range (binlog/WAL filtered by key range) until lag is near zero.",
+          "**Verify**: checksums for the range on both sides.",
+          "**Cutover**: briefly block writes for that range only, apply the last changes, update the routing table, unblock. Other ranges are untouched.",
+          "**Clean up**: after a safety period, delete the moved rows from the source shard (with throttled batches).",
+        ],
+      },
+      {
+        h: "Pitfalls",
+        items: [
+          "**Double ownership**: if two shards both accept writes for a range (stale routers), data diverges. Use routing versions/fencing so the old owner rejects writes after cutover.",
+          "**Cross-shard queries and transactions** get worse as shards multiply; keep related data together via the shard key.",
+          "Copy traffic competes with production; throttle on source latency and replica lag.",
+          "Global secondary indexes and unique constraints across shards need their own migration plan.",
+        ],
+      },
+    ],
+    tradeoffs: [
+      ["Pre-split logical shards", "You expect growth (most systems)", "More routing metadata; must pick the count up front"],
+      ["Split shards on demand", "Uneven or unpredictable hotspots", "More complex tooling for splitting ranges live"],
+      ["Managed auto-sharding (DynamoDB, Spanner, CockroachDB)", "You'd rather not operate it", "Less control; hot keys still hurt"],
+      ["Vitess / Citus", "Sharding MySQL / Postgres at scale", "Operational complexity, query limitations"],
+    ],
+    questions: [
+      "Your 4-shard MySQL cluster is at 85% disk. Move to 16 shards with zero downtime.",
+      "How do you stop a stale router from writing to the old shard after a range moved?",
+      "Why do teams create thousands of logical shards on day one?",
+      "One tenant is 40% of traffic on a single shard. What are your options?",
+    ],
+    staff: [
+      "Builds resharding as a routine, automated operation (Vitess-style) rather than a heroic one-off, with per-range progress, verification and automatic abort.",
+    ],
+  },
+  {
+    slug: "monolith-to-microservices",
+    title: "Monolith to Microservices (Strangler Fig)",
+    level: "Staff+",
+    minutes: 17,
+    summary:
+      "Carve services out of a live monolith without a big-bang rewrite: route-by-route strangling at the edge, splitting the shared database, keeping data in sync during the transition, and comparing old and new behaviour in production.",
+    tags: ["migration", "microservices", "strangler-fig", "zero-downtime"],
+    sections: [
+      {
+        h: "Strangler fig: replace piece by piece",
+        items: [
+          "Put a **routing layer** (API gateway / reverse proxy) in front of the monolith. At first it sends 100% of traffic to the monolith.",
+          "Pick a **well-bounded capability** (e.g. notifications, catalog) with clear ownership and few dependencies; build it as a new service.",
+          "Route its endpoints to the new service gradually (by percentage or tenant), keeping the monolith path as fallback.",
+          "Repeat capability by capability. The monolith shrinks until it can be retired, or remains as a smaller core.",
+        ],
+      },
+      {
+        h: "Splitting the shared database (the hard part)",
+        items: [
+          "The new service must **own its data**. Moving its tables out is a zero-downtime database migration in miniature: backfill + CDC into the service's DB, verify, then switch the owner.",
+          "While both sides need the data, sync it: CDC from the monolith's tables, or the new service publishes events the monolith consumes.",
+          "Replace cross-module **joins** with API calls or locally cached copies (read models) of the other service's data.",
+          "An **anti-corruption layer** translates between the monolith's model and the new service's cleaner model, so legacy concepts don't leak in.",
+        ],
+      },
+      {
+        h: "Proving the new service is right",
+        items: [
+          "**Parallel run / dark launch**: send requests to both, return the monolith's response, compare results and log differences.",
+          "Shift real traffic gradually with flags; roll back by routing back to the monolith.",
+          "Watch for behaviour hidden in the monolith: side effects in the same transaction (audit rows, emails) that the new service must reproduce.",
+        ],
+      },
+      {
+        h: "Pitfalls",
+        items: [
+          "**Distributed monolith**: services that call each other synchronously for every request and must deploy together. Split by business capability and prefer async events.",
+          "Loss of transactions across modules: replace with sagas/outbox where consistency matters.",
+          "Splitting too early or too fine: each service adds on-call, deploys and network hops. Extract where it pays (team autonomy, scaling, failure isolation).",
+        ],
+      },
+    ],
+    tradeoffs: [
+      ["Strangler fig (incremental)", "Live product that can't stop", "Long transition with two systems to run"],
+      ["Big-bang rewrite", "Small systems only", "High risk; usually late and missing hidden behaviour"],
+      ["Modular monolith first", "Unclear boundaries, small team", "Doesn't give independent scaling/deploys yet"],
+    ],
+    questions: [
+      "Extract the payments module from a 10-year-old monolith with one shared database. Where do you start?",
+      "How do you split a table that two modules both write to?",
+      "How do you know the new service behaves exactly like the old code path?",
+    ],
+    staff: [
+      "Chooses extraction order by business value and coupling, and treats data ownership and observability as prerequisites, not afterthoughts.",
+    ],
+  },
 ];

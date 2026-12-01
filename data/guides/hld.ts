@@ -900,4 +900,197 @@ export const hldGuides: Record<string, Guide> = {
       "Keep monitoring independent from what it monitors.",
     ],
   },
+
+  "hld/zero-downtime-db-migration": {
+    intro: [
+      "Sooner or later every long-lived system has to move its data: to a new database version, a bigger cluster, a managed cloud service, or a completely different database (MySQL to DynamoDB, Mongo to Postgres). Doing it with **zero downtime** means users keep reading and writing the whole time, nothing is lost, and nobody sees wrong data.",
+      "The safe approach is never a single big switch. You **copy** the existing data, **keep the copy in sync** with every new change, **prove** the copy matches, then move **reads** and finally **writes** over gradually, keeping a way back at every step. Each step is controlled by flags, so going back takes seconds.",
+    ],
+    analogy:
+      "It's like moving a busy shop to a new building without closing for a day. You copy the stock to the new building at night, and a runner carries every new delivery and sale across as it happens. You send a few customers to the new shop to check everything is on the right shelves, then more. Finally you close the old till for a minute, make sure the runner has caught up, and open the new till. You keep the old shop's keys for a while in case the new roof leaks.",
+    how: [
+      "**Prepare:** put all database access behind one data-access layer with flags (write target, read % to new, shadow reads, pause writes).",
+      "**Snapshot + backfill:** take a consistent snapshot, note its log position, and copy it to the new DB in throttled chunks.",
+      "**Sync with CDC:** stream every change after that log position (from the WAL/binlog) through Kafka into the new DB as idempotent upserts.",
+      "**Verify:** compare row counts and chunk checksums, and turn on **shadow reads** that compare old and new answers without affecting users.",
+      "**Move reads** 1% → 10% → 50% → 100%, watching errors, latency and mismatches.",
+      "**Move writes:** pause writes for a moment, wait for CDC lag to hit zero, flip the write target, release the paused writes. Abort automatically if it takes too long.",
+      "**Rollback window:** run reverse CDC (new → old) for days or weeks so rolling back loses nothing, then decommission the old database.",
+    ],
+    example: {
+      title: "a 5 TB orders database at 20K writes/s",
+      lines: [
+        "Backfill at 200 MB/s ≈ **7 hours**. During that time ~**500M** changes queue up in Kafka.",
+        "CDC applies 60K changes/s while 20K/s keep arriving, so it gains 40K/s: the backlog clears in ~**3.5 hours**, after which lag stays around 200 ms.",
+        "Cutover: writes are held for **~2 seconds** while the last few thousand changes drain. No request fails, no write is lost.",
+        "If the new DB misbehaves next week, reverse CDC has kept the old DB current, so rollback is the same 2-second flip in reverse.",
+      ],
+    },
+    terms: [
+      ["Backfill", "Copying the existing data into the new database, usually in throttled chunks."],
+      ["Change data capture (CDC)", "Streaming every committed change from a database's log to other systems."],
+      ["Log position (LSN / GTID)", "A pointer into the database's change log, used to start CDC exactly where the snapshot ended."],
+      ["Shadow read", "Reading from the new database in the background and comparing, while users get the old database's answer."],
+      ["Cutover", "The moment the source of truth for writes moves from the old database to the new one."],
+      ["Reverse replication", "Syncing new → old after cutover so a rollback doesn't lose data."],
+      ["Expand / migrate / contract", "Add the new thing, move traffic to it, then remove the old thing."],
+    ],
+    mistakes: [
+      "Using app-level dual writes with no reconciliation: partial failures and races make the databases drift silently.",
+      "Flipping writes while CDC still has changes in flight, so old changes overwrite newer writes.",
+      "Forgetting deletes, ID sequences, triggers, cron jobs and caches that also touch the old database.",
+      "Running the backfill flat out and slowing production down.",
+      "No reverse sync, so 'rollback' would actually lose data.",
+    ],
+    inPractice: [
+      "Stripe described a four-phase online migration: dual write, move reads, move writes, remove the old path.",
+      "GitHub (gh-ost) and Shopify (Ghostferry) built tools for copying MySQL data online with binlog catch-up and a short cutover.",
+      "Discord moved trillions of messages from Cassandra to ScyllaDB using a fast data migrator plus dual writes.",
+      "AWS DMS and Google Datastream provide managed snapshot + CDC for cross-database moves.",
+    ],
+    takeaways: [
+      "Copy, sync, verify, move reads, move writes, keep reverse sync: every step reversible.",
+      "Prefer log-based CDC over app dual writes; drain the lag before flipping writes.",
+      "Shadow reads and checksums catch bugs before users do.",
+    ],
+  },
+
+  "hld/online-schema-change": {
+    intro: [
+      "Changing the structure of a big, busy table (renaming a column, changing a type, adding a constraint) can lock the table for minutes or hours. Meanwhile, during every deploy, old and new versions of your code run side by side and both must work with the schema.",
+      "The answer is to never make a breaking change in one step. **Expand / contract** splits it into small, backward-compatible steps, and online DDL tools copy big tables in the background so the final switch takes milliseconds.",
+    ],
+    analogy:
+      "Renaming a street isn't done overnight. The city first puts up both the old and new name signs, updates maps and addresses gradually, and only removes the old sign once nobody relies on it.",
+    how: [
+      "**Expand:** add the new column or table in a way that doesn't lock (nullable, no table rewrite).",
+      "Deploy code that **writes to both** old and new columns but still reads the old one.",
+      "**Backfill** existing rows in small batches, throttled by replica lag.",
+      "Deploy code that **reads the new column** (behind a flag) and verify.",
+      "Stop writing the old column, wait a safe period, then **contract**: drop it.",
+      "For changes that require a table rewrite, use an online tool (gh-ost, pt-osc) that copies to a shadow table, catches up from the binlog and swaps tables with an atomic rename.",
+    ],
+    example: {
+      title: "renaming name → full_name on 2 billion rows",
+      lines: [
+        "`ALTER TABLE users RENAME COLUMN name TO full_name` breaks every running instance that still uses `name`.",
+        "Expand/contract: add `full_name`, dual-write, backfill at 5K rows/batch ≈ 400K batches over ~2 days, switch reads, then drop `name` a week later.",
+        "Zero locks held for more than a few milliseconds, and every step can be undone.",
+      ],
+    },
+    terms: [
+      ["DDL", "Data definition language: statements that change schema, like ALTER TABLE."],
+      ["Expand / contract", "Making a breaking change through backward-compatible intermediate steps."],
+      ["Shadow table", "A copy of a table with the new schema, filled in the background and swapped in."],
+      ["Lock timeout", "A limit on how long DDL waits for a lock before giving up."],
+      ["Backward compatibility", "New schema still works with old code (and vice versa) during a rollout."],
+    ],
+    mistakes: [
+      "Running a table-rewriting ALTER on a big table during business hours.",
+      "DDL without a lock timeout, which queues every query behind it.",
+      "Dropping a column while some service or job still reads it.",
+    ],
+    inPractice: [
+      "GitHub built gh-ost to change huge MySQL tables online; Percona's pt-online-schema-change is a common alternative.",
+      "Postgres supports `CREATE INDEX CONCURRENTLY` and `NOT VALID` constraints for online changes.",
+    ],
+    takeaways: [
+      "Never make a breaking schema change in one step.",
+      "Expand, backfill in batches, switch, then contract.",
+      "Use online DDL tools and lock timeouts for big tables.",
+    ],
+  },
+
+  "hld/live-resharding": {
+    intro: [
+      "Sharded databases eventually need **re-sharding**: a shard runs out of disk, one tenant makes a shard too hot, or traffic outgrows the current number of shards. Re-sharding moves part of the data to new shards while the system keeps serving reads and writes.",
+      "It's the zero-downtime migration pattern applied to one key range at a time: copy the range, catch up with ongoing changes, verify, then switch ownership in the routing table with a tiny pause for that range only.",
+    ],
+    analogy:
+      "It's like splitting a busy school class into two rooms mid-term. You set up the new room, copy the notes, keep both rooms updated while you prepare, and then change the timetable so half the students go to the new room. Everyone keeps learning; only the timetable changes.",
+    how: [
+      "Use **many logical shards** mapped onto fewer physical servers, recorded in a versioned **routing table**.",
+      "To move a range, **snapshot** it from the source shard and copy it to the target.",
+      "**Catch up** by streaming the source's changes for that range until lag is near zero.",
+      "**Verify** with checksums for the range.",
+      "**Cut over**: briefly block writes for that range, apply the last changes, update the routing table, unblock.",
+      "After a safety period, delete the moved data from the source shard in throttled batches.",
+    ],
+    example: {
+      title: "4 → 16 shards",
+      lines: [
+        "Data is stored as 4,096 logical shards on 4 servers (1,024 each).",
+        "Going to 16 servers moves 768 logical shards off each existing server, one at a time, each with its own copy → catch-up → cutover.",
+        "Each cutover blocks writes to **one logical shard (~0.02% of keys)** for about a second; everything else is unaffected.",
+      ],
+    },
+    terms: [
+      ["Logical shard", "A fixed partition of the keyspace that can be moved between physical servers."],
+      ["Routing table", "Mapping from key ranges to the shards that own them, with a version number."],
+      ["Double ownership", "Two shards accepting writes for the same range, causing divergence."],
+      ["Fencing", "Rejecting requests that use an outdated routing version or ownership."],
+      ["Consistent hashing", "Key placement where adding nodes moves only a small fraction of keys."],
+    ],
+    mistakes: [
+      "Using `hash % N` so changing N moves almost every key.",
+      "Stale routers writing to the old shard after cutover.",
+      "Copying ranges at full speed and slowing production.",
+    ],
+    inPractice: [
+      "Vitess (YouTube, Slack, GitHub) automates MySQL resharding with copy, catch-up and cutover per shard.",
+      "Instagram and Notion use thousands of logical shards on fewer Postgres hosts to make moves easy.",
+    ],
+    takeaways: [
+      "Re-sharding = migration per key range.",
+      "Logical shards + a versioned routing table make it routine.",
+      "Fence old owners so a range never has two writers.",
+    ],
+  },
+
+  "hld/monolith-to-microservices": {
+    intro: [
+      "Breaking a large monolith into services is rarely done with a rewrite. The **strangler fig** pattern replaces it gradually: a router sits in front of the monolith, and one capability at a time is rebuilt as a service and given its traffic, until the monolith is small or gone.",
+      "The hardest part is usually **data**: the monolith's modules share one database, so each new service must take ownership of its tables through a mini zero-downtime migration, while both sides keep working.",
+    ],
+    analogy:
+      "A strangler fig tree grows around an old tree, branch by branch, until it can stand on its own and the old tree is no longer needed. At no point is the forest without a tree.",
+    how: [
+      "Put a **routing layer** in front of the monolith.",
+      "Pick a well-bounded capability and build it as a service with its **own database**.",
+      "Copy its data out with backfill + CDC and keep it in sync while both sides need it.",
+      "**Parallel run**: mirror requests to the new service and compare its responses with the monolith's.",
+      "Shift traffic gradually with the router; roll back by routing back.",
+      "Remove the old code and tables from the monolith, then repeat for the next capability.",
+    ],
+    example: {
+      title: "extracting notifications",
+      lines: [
+        "Week 1: router in front of the monolith; `/notifications/*` still goes to the monolith.",
+        "Weeks 2–4: new service with its own DB; CDC copies the `notifications` and `preferences` tables.",
+        "Weeks 5–6: parallel run shows 0.3% mismatches (timezone handling), fixed; traffic moves 5% → 100%.",
+        "Week 8: monolith code and tables for notifications removed.",
+      ],
+    },
+    terms: [
+      ["Strangler fig", "Incrementally replacing a system by routing features to new components."],
+      ["Anti-corruption layer", "A translation layer that keeps the legacy model from leaking into new services."],
+      ["Parallel run", "Running old and new code on the same requests and comparing results."],
+      ["Distributed monolith", "Services so tightly coupled they must change and deploy together."],
+      ["Data ownership", "Exactly one service is allowed to write a given piece of data."],
+    ],
+    mistakes: [
+      "A big-bang rewrite that takes years and misses hidden behaviour.",
+      "New services that still read and write the monolith's tables directly.",
+      "Synchronous call chains between services for every request.",
+    ],
+    inPractice: [
+      "Amazon, Netflix and Uber moved from monoliths to services incrementally.",
+      "Shopify chose a modular monolith instead, enforcing boundaries inside one codebase.",
+    ],
+    takeaways: [
+      "Strangle incrementally behind a router; never big-bang.",
+      "Each service owns its data; move it with backfill + CDC.",
+      "Parallel runs prove behaviour before traffic moves.",
+    ],
+  },
 };

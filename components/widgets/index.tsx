@@ -19,6 +19,7 @@ import { SketchPlayground } from "../playground/Sketches";
 import { GeoPlayground } from "../playground/Geo";
 import { RealtimeSim } from "./patterns";
 import { LiveStreamPlayground } from "../playground/LiveStream";
+import { MigrationPlayground } from "../playground/Migration";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
 export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
@@ -57,4 +58,5 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "geo-pg": { label: "Geo search playground", C: GeoPlayground },
   realtime: { label: "Polling vs push", C: RealtimeSim },
   "live-pg": { label: "Match-day spike playground", C: LiveStreamPlayground },
+  "mig-pg": { label: "Migration playground", C: MigrationPlayground },
 };
