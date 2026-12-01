@@ -1,0 +1,17 @@
+import { Guide } from "@/lib/types";
+import { fundamentalsGuides } from "./fundamentals";
+import { hldGuides } from "./hld";
+import { deepDiveGuides } from "./deepdives";
+import { patternGuides } from "./patterns";
+import { lldGuides } from "./lld";
+import { aiGuides } from "./ai";
+
+/** Long-form guides keyed by "trackId/slug". */
+export const guides: Record<string, Guide> = {
+  ...fundamentalsGuides,
+  ...hldGuides,
+  ...deepDiveGuides,
+  ...patternGuides,
+  ...lldGuides,
+  ...aiGuides,
+};

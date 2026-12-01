@@ -40,6 +40,24 @@ export interface VizSpec {
   simFor?: number[];
 }
 
+/** Long-form static explainer shown below each lesson. Strings support **bold** and `code`. */
+export interface Guide {
+  /** 2–3 plain-English paragraphs: what it is and why it matters */
+  intro: string[];
+  /** An everyday analogy that makes the idea stick */
+  analogy: string;
+  /** Numbered walkthrough of how it works */
+  how: string[];
+  /** A worked example with concrete numbers or a traced request */
+  example: { title: string; lines: string[] };
+  /** [term, definition] */
+  terms: [string, string][];
+  mistakes: string[];
+  /** Where it shows up in real systems / companies */
+  inPractice: string[];
+  takeaways: string[];
+}
+
 export interface Track {
   id: string;
   title: string;

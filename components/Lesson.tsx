@@ -26,6 +26,7 @@ interface Props {
   next?: { href: string; title: string };
   viz?: VizSpec;
   widget?: string;
+  hasGuide?: boolean;
 }
 
 type Tab = "arch" | "sim" | "code" | "map";
@@ -39,7 +40,7 @@ function buildSteps(t: Topic): Step[] {
   return s;
 }
 
-export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, prev, next, viz, widget }: Props) {
+export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, prev, next, viz, widget, hasGuide }: Props) {
   const W = widget ? WIDGETS[widget] : undefined;
   const tabs: { id: Tab; label: string }[] = [
     ...(viz ? [{ id: "arch" as Tab, label: "🗺 Architecture" }] : []),
@@ -232,6 +233,11 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
                   <span className="notice-title">How to use this lesson</span>
                   Read each step, then explain it out loud as if you were in the interview. Use ← → keys to move.
                 </div>
+                {hasGuide && (
+                  <a href="#guide" className="guide-jump">
+                    📖 New to this topic? Read the full guide first: introduction, analogy, worked example and key terms ↓
+                  </a>
+                )}
               </>
             )}
 

@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { tracks, getTopic, topicKey } from "@/data/tracks";
 import { Lesson } from "@/components/Lesson";
 import { visuals, widgets } from "@/data/visuals";
+import { guides } from "@/data/guides";
+import { GuideArticle } from "@/components/GuideArticle";
 
 type P = { params: Promise<{ track: string; slug: string }> };
 
@@ -24,6 +26,7 @@ export default async function TopicPage({ params }: P) {
   const idx = track.topics.findIndex((t) => t.slug === slug);
   const prev = track.topics[idx - 1];
   const next = track.topics[idx + 1];
+  const guide = guides[topicKey(track.id, topic.slug)];
 
   return (
     <div data-track={track.id}>
@@ -40,7 +43,9 @@ export default async function TopicPage({ params }: P) {
         next={next ? { href: `/${track.id}/${next.slug}`, title: next.title } : undefined}
         viz={visuals[topicKey(track.id, topic.slug)]}
         widget={widgets[topicKey(track.id, topic.slug)]}
+        hasGuide={!!guide}
       />
+      {guide && <GuideArticle guide={guide} title={topic.title} />}
     </div>
   );
 }

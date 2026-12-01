@@ -1,0 +1,903 @@
+import { Guide } from "@/lib/types";
+
+export const hldGuides: Record<string, Guide> = {
+  "hld/url-shortener": {
+    intro: [
+      "A URL shortener turns a long link into a short one, such as `sho.rt/aB3x9Z`, and redirects anyone who opens it to the original address. It looks trivial, but it's a perfect interview warm-up because it touches ID generation, read-heavy caching, storage sizing and abuse prevention.",
+      "The key insight is the traffic shape: links are created rarely and read constantly, often 100:1 or more. So the design is mostly about making the **redirect path** extremely fast and cacheable, and generating short codes that never collide.",
+    ],
+    analogy:
+      "It's like a coat check. You hand over a big coat (the long URL), get a small numbered ticket (the short code), and anyone with the ticket gets the same coat back instantly. The counter must never hand out the same ticket number twice.",
+    how: [
+      "**Create:** the client sends `POST /links {longUrl}`. The service gets a unique numeric ID and encodes it in **base62** (a–z, A–Z, 0–9) to form the code.",
+      "Unique IDs come from a counter handed out in **ranges** (each app server reserves 1,000 IDs at a time) or a Snowflake-style generator, so there's no collision check.",
+      "Store `code → longUrl, owner, createdAt, expiresAt` in a key-value store or sharded SQL table keyed by code.",
+      "**Redirect:** `GET /aB3x9Z` checks the CDN/edge and Redis cache, falls back to the database, and returns **301** (cacheable forever) or **302** (lets you count every click).",
+      "Click analytics are published asynchronously to a stream (Kafka) so they never slow down the redirect.",
+    ],
+    example: {
+      title: "how long do codes need to be?",
+      lines: [
+        "Base62 with 7 characters gives 62⁷ ≈ **3.5 trillion** codes.",
+        "At 100M new links per month (1.2B/year), that lasts about **2,900 years**.",
+        "Reads: 100:1 ratio → ~4,000 redirects/s average, ~40,000/s at peak. A Redis cache with a 90%+ hit ratio leaves the database only ~4,000 reads/s at peak.",
+      ],
+    },
+    terms: [
+      ["Base62", "Encoding numbers with 62 URL-safe characters to make short codes."],
+      ["301 vs 302", "Permanent redirect (browsers cache it) vs temporary redirect (every click reaches you)."],
+      ["ID range allocation", "Each server reserves a block of IDs from a central counter to avoid per-request coordination."],
+      ["Hot link", "A short link that suddenly gets huge traffic, such as one shared by a celebrity."],
+      ["Custom alias", "A user-chosen code; needs a uniqueness check because it isn't generated."],
+    ],
+    mistakes: [
+      "Hashing the long URL and truncating it, which causes collisions you then have to detect and retry.",
+      "Using 301 redirects while promising accurate click analytics: browsers stop asking you after the first visit.",
+      "Sequential codes that let anyone enumerate every link; add a shuffle or encryption step if links are private.",
+    ],
+    inPractice: [
+      "Bitly and TinyURL serve billions of redirects per month mostly from cache.",
+      "Twitter's t.co wraps every link to scan for malware and count clicks.",
+    ],
+    takeaways: [
+      "Counter or Snowflake ID + base62 avoids collisions entirely.",
+      "Optimize the read path: CDN + cache in front of a simple key-value store.",
+      "Keep analytics off the critical path with async events.",
+    ],
+  },
+
+  "hld/news-feed": {
+    intro: [
+      "A news feed (Facebook, Instagram, X/Twitter, LinkedIn) shows each user a ranked list of recent posts from the people and pages they follow. The hard part is that one post may need to appear in millions of feeds, and every user expects their feed to load in under a few hundred milliseconds.",
+      "The central decision is **when** to do the work of assembling feeds: when a post is written (**fan-out on write**, or push) or when a feed is read (**fan-out on read**, or pull). Real systems use a **hybrid** of both.",
+    ],
+    analogy:
+      "Fan-out on write is like a newspaper delivered to every subscriber's door in the morning: reading is instant but printing and delivering is a lot of work. Fan-out on read is like going to the newsstand and picking up each paper you follow yourself: no delivery cost, but slower when you read.",
+    how: [
+      "A user publishes a post; it's stored in the posts database and an event is emitted.",
+      "**Fan-out workers** look up the author's followers and append the post ID to each follower's precomputed feed list in Redis (push).",
+      "For **celebrities** with millions of followers, skip the push. Their posts are pulled and merged in at read time.",
+      "On read, fetch the precomputed feed IDs, merge celebrity posts, then **rank** candidates with a model (recency, affinity, engagement).",
+      "Hydrate post IDs into full posts (author, media, counts) from caches and return a page with a cursor.",
+    ],
+    example: {
+      title: "why hybrid",
+      lines: [
+        "Average user: 300 followers → one post = 300 cache writes. Cheap.",
+        "Celebrity: 50M followers → one post = 50M writes, which takes minutes and wastes work for inactive followers.",
+        "Hybrid: push for authors under ~10K followers; pull for the few hundred celebrities each user follows at most, merged in at read time.",
+      ],
+    },
+    terms: [
+      ["Fan-out on write (push)", "Copying a new post into every follower's feed when it's published."],
+      ["Fan-out on read (pull)", "Assembling the feed by querying followed accounts at read time."],
+      ["Hydration", "Turning a list of IDs into full objects with all display data."],
+      ["Ranking", "Ordering candidate posts by predicted relevance rather than pure time."],
+      ["Celebrity problem", "Accounts with huge follower counts that make push fan-out too expensive."],
+    ],
+    mistakes: [
+      "Pure push for everyone: celebrity posts create massive write storms.",
+      "Pure pull for everyone: each feed read queries hundreds of accounts, so it's slow.",
+      "Storing full posts in each feed instead of IDs, which makes edits and deletes painful.",
+    ],
+    inPractice: [
+      "Twitter/X historically pushed tweets into Redis timelines and pulled celebrity tweets at read time.",
+      "Facebook and Instagram combine candidate retrieval with heavy ML ranking over thousands of candidates per request.",
+    ],
+    takeaways: [
+      "Push for normal users, pull for celebrities.",
+      "Store IDs in feeds and hydrate at read time.",
+      "Retrieval and ranking are separate stages.",
+    ],
+  },
+
+  "hld/chat-system": {
+    intro: [
+      "A chat system (WhatsApp, Messenger, Slack) delivers messages between users in real time, keeps their order within a conversation, works when users are offline, and syncs across several devices. At scale this means hundreds of millions of open connections.",
+      "The design centres on **persistent connections** (WebSockets) held by gateway servers, a **routing layer** that knows which gateway each user is connected to, and **durable storage** so offline users and new devices can catch up.",
+    ],
+    analogy:
+      "It's like a post office with a switchboard. Each person has an open line to their local branch (the gateway). When you send a letter, the post office writes it in a ledger (storage) and then finds which branch your friend is connected to and passes it along. If your friend is away, it waits in the ledger until they return.",
+    how: [
+      "Each client opens a WebSocket to a **chat gateway**; a presence/session store records `user → gateway`.",
+      "Sending: the client sends a message with a client-generated ID; the chat service assigns a **per-conversation sequence number** and writes it to storage.",
+      "The service looks up the recipients' gateways and pushes the message; offline users get a **push notification**.",
+      "Recipients acknowledge receipt; the server tracks delivered/read receipts.",
+      "On reconnect, a device asks for everything after its last seen sequence number, so no message is missed.",
+    ],
+    example: {
+      title: "sizing the connection tier",
+      lines: [
+        "500M concurrently connected users; one gateway server can hold ~500K idle WebSockets.",
+        "That's ~**1,000 gateway servers**, plus headroom for failover and deploys.",
+        "Messages: 100B/day ≈ 1.2M/s average. Stored in a wide-column DB partitioned by conversation ID and sorted by sequence number.",
+      ],
+    },
+    terms: [
+      ["WebSocket", "A persistent two-way connection between client and server."],
+      ["Presence", "Whether a user is online, and which server holds their connection."],
+      ["Sequence number", "A per-conversation counter that defines message order."],
+      ["Idempotent send", "Using a client message ID so retries don't create duplicate messages."],
+      ["End-to-end encryption", "Only the devices in a chat can decrypt messages; servers only relay ciphertext."],
+    ],
+    mistakes: [
+      "Ordering messages by server timestamp across machines: clocks drift.",
+      "Not handling reconnect storms: when a gateway dies, its 500K users reconnect at once, so add jitter.",
+      "Fanning out large group messages synchronously in the send path.",
+    ],
+    inPractice: [
+      "WhatsApp famously served huge numbers of connections per server using Erlang.",
+      "Discord stores trillions of messages in ScyllaDB partitioned by channel and time bucket.",
+    ],
+    takeaways: [
+      "Gateways hold connections; a session map routes messages to them.",
+      "Per-conversation sequence numbers give order and gap detection.",
+      "Store first, then deliver; offline users catch up by sequence.",
+    ],
+  },
+
+  "hld/ride-hailing": {
+    intro: [
+      "A ride-hailing system (Uber, Lyft, Ola) matches riders with nearby drivers in seconds. Millions of drivers send their GPS location every few seconds, so the system must answer \"which available drivers are within 2 km of this point?\" very quickly while that data changes constantly.",
+      "The core pieces are a **location service** with a geospatial index, a **matching/dispatch service** that offers rides to drivers without double-booking them, and a **trip service** that tracks the ride's lifecycle and pricing.",
+    ],
+    analogy:
+      "Think of a taxi dispatcher with a big city map covered in a grid. Each driver radios in their square every few seconds. When a call comes in, the dispatcher looks at the caller's square and its neighbours, picks the closest free driver, and marks that driver as busy so nobody else sends them too.",
+    how: [
+      "Drivers send location updates every ~4 seconds to the location service, which updates an in-memory **geospatial index** (geohash or H3 cells) of available drivers.",
+      "A rider requests a ride; dispatch finds candidate drivers in the rider's cell and neighbouring cells, ranked by ETA rather than straight-line distance.",
+      "Dispatch offers the ride to one driver at a time with a short timeout, using a **lock or conditional update** so a driver can't accept two rides.",
+      "Once accepted, the trip service tracks states (requested → accepted → arrived → in progress → completed) and pricing, including **surge** based on supply/demand per area.",
+      "Location updates during the trip stream to the rider's app over WebSocket.",
+    ],
+    example: {
+      title: "location update volume",
+      lines: [
+        "5M active drivers, one update every 4 s → **1.25M writes/s**.",
+        "That's too much for a normal database, so the latest location lives in memory (Redis/custom service) sharded by city or cell.",
+        "Only trip-relevant points are persisted for receipts and safety records.",
+      ],
+    },
+    terms: [
+      ["Geohash / H3", "Ways of dividing the map into cells so nearby points share a cell ID."],
+      ["ETA", "Estimated time of arrival based on road network and traffic, not straight-line distance."],
+      ["Dispatch", "The process of choosing and offering a ride to a driver."],
+      ["Surge pricing", "Raising prices in an area when demand exceeds supply."],
+      ["Driver lock", "A short reservation so one driver isn't matched to two riders."],
+    ],
+    mistakes: [
+      "Storing every GPS ping in a relational database: the write rate is far too high.",
+      "Matching by straight-line distance across a river or highway.",
+      "Not handling the race when two dispatchers pick the same driver simultaneously.",
+    ],
+    inPractice: [
+      "Uber created the H3 hexagonal grid and uses it for matching, pricing and analytics.",
+      "Lyft and Grab shard their location services by region, since rides are local.",
+    ],
+    takeaways: [
+      "Latest locations live in memory in a geospatial index.",
+      "Match by ETA, and lock drivers to prevent double booking.",
+      "Shard by geography: rides are inherently local.",
+    ],
+  },
+
+  "hld/video-streaming": {
+    intro: [
+      "A video platform (YouTube, Netflix) has two very different halves. The **upload pipeline** takes one big video file and transcodes it into many resolutions and formats. The **playback path** delivers small chunks of that video to millions of viewers through CDNs, adapting quality to each viewer's network.",
+      "Almost all traffic is served from **CDN edge caches** close to viewers; the origin only sees cache misses. That's why video is usually the biggest category of internet traffic and why chunking and caching matter so much.",
+    ],
+    analogy:
+      "It's like a book publisher. The author sends one manuscript (upload); the publisher prints it in hardcover, paperback, large print and audiobook (transcoding) and ships copies to bookstores in every city (CDN). Readers pick up the format that suits them from the nearest store.",
+    how: [
+      "The client uploads directly to object storage using a pre-signed, resumable multipart upload.",
+      "An upload event starts a transcoding workflow that splits the video into segments and encodes each into a **bitrate ladder** (240p → 4K) in parallel.",
+      "Segments (2–6 seconds each) and manifest files (HLS/DASH) are written to storage and served via CDN.",
+      "The player downloads the manifest, then segment by segment, using **adaptive bitrate (ABR)** to switch quality based on measured bandwidth and buffer.",
+      "Metadata, thumbnails, view counts and recommendations are separate services.",
+    ],
+    example: {
+      title: "why chunked transcoding",
+      lines: [
+        "A 1-hour 4K upload encoded serially into 6 renditions might take ~6 hours.",
+        "Split into 600 six-second chunks and encode in parallel on 600 workers → done in **minutes**.",
+        "Storage per video: 6 renditions ≈ 1.5× the original size for all of them combined, because lower resolutions are much smaller.",
+      ],
+    },
+    terms: [
+      ["Transcoding", "Converting video into different codecs, resolutions and bitrates."],
+      ["Bitrate ladder", "The set of quality levels a video is encoded in."],
+      ["HLS / DASH", "Streaming protocols that serve video as small segments listed in a manifest."],
+      ["ABR", "Adaptive bitrate: the player switches quality according to network conditions."],
+      ["CDN", "Content delivery network of edge servers that cache content near users."],
+    ],
+    mistakes: [
+      "Uploading video through your application servers instead of directly to object storage.",
+      "Encoding every video into every format immediately, including ones nobody will watch; encode popular ones more aggressively.",
+      "Forgetting the CDN cache hit ratio is the main cost and latency lever.",
+    ],
+    inPractice: [
+      "Netflix places its own Open Connect cache appliances inside ISPs to serve most traffic locally.",
+      "YouTube uses per-title encoding and its own codecs (VP9, AV1) to cut bandwidth.",
+    ],
+    takeaways: [
+      "Upload and playback are separate systems.",
+      "Chunk + parallel transcode into a bitrate ladder.",
+      "The CDN serves nearly all bytes; ABR keeps playback smooth.",
+    ],
+  },
+
+  "hld/notification-system": {
+    intro: [
+      "A notification system sends messages to users over push (APNs/FCM), SMS, email and in-app channels. Many internal services want to notify users, so the system acts as a shared platform that handles preferences, templates, rate limits, retries and delivery tracking.",
+      "The difficult parts are reliability (don't lose important notifications), not spamming users (dedupe, rate limits, quiet hours) and coping with slow, rate-limited third-party providers.",
+    ],
+    analogy:
+      "It's like a company's mailroom. Any department can drop off a letter; the mailroom checks the recipient's preferences (email or post?), uses the right template, avoids sending the same letter twice, and retries if the courier fails.",
+    how: [
+      "Producer services call `POST /notify {userId, type, data, idempotencyKey}` or publish an event.",
+      "The notification service validates it, checks the user's **preferences** and quiet hours, renders a template and dedupes by idempotency key.",
+      "Messages are placed on **per-channel queues** (push, SMS, email) with priorities, so a flood of marketing emails doesn't delay password-reset SMS.",
+      "Channel workers call the providers with retries, backoff and per-provider rate limits; permanent failures go to a DLQ.",
+      "Delivery and open events are recorded for analytics and to clean up invalid device tokens.",
+    ],
+    example: {
+      title: "a flash-sale blast",
+      lines: [
+        "Marketing sends a push to 50M users; FCM/APNs accept a limited rate per sender.",
+        "Workers drain the push queue at, say, 100K/s → the blast takes ~8 minutes.",
+        "Meanwhile OTP and security messages go through a **separate high-priority queue** and still arrive in seconds.",
+      ],
+    },
+    terms: [
+      ["APNs / FCM", "Apple and Google push notification services."],
+      ["Idempotency key", "An ID used to drop duplicate notification requests."],
+      ["Priority queue", "Separate lanes so urgent messages bypass bulk traffic."],
+      ["Device token", "The address a push service uses to reach one app install."],
+      ["Quiet hours", "User-configured times when non-urgent notifications are held."],
+    ],
+    mistakes: [
+      "One shared queue for transactional and marketing traffic.",
+      "Retrying non-idempotent sends and delivering the same SMS three times.",
+      "Ignoring stale device tokens, which waste quota and hurt deliverability.",
+    ],
+    inPractice: [
+      "Uber, Airbnb and LinkedIn run central notification platforms with preference centres and throttling.",
+      "Many companies use Twilio, SendGrid or Amazon SNS/SES as channel providers behind their own platform.",
+    ],
+    takeaways: [
+      "Centralize preferences, templates, dedupe and rate limits.",
+      "Separate queues per channel and priority.",
+      "Retry with backoff, but always idempotently.",
+    ],
+  },
+
+  "hld/payment-system": {
+    intro: [
+      "A payment system moves money correctly. Unlike most systems, being slightly wrong is unacceptable: charging a customer twice or losing a payment is a serious incident. Correctness, auditability and idempotency matter more than raw speed.",
+      "A typical design has a **payment service** that orchestrates the flow, a **payment service provider (PSP)** such as Stripe or Adyen that talks to card networks, and an internal **double-entry ledger** that records every movement of money, plus daily **reconciliation** against bank and PSP reports.",
+    ],
+    analogy:
+      "It's like a careful accountant. Every transaction is written twice in the books (money leaves one account and enters another), every receipt has a unique number so it's never filed twice, and at the end of each day the books are compared with the bank statement line by line.",
+    how: [
+      "The client creates a payment with an **idempotency key**; retries with the same key return the original result.",
+      "The payment service records the payment as `PENDING`, then calls the PSP (also with an idempotency key).",
+      "The PSP responds synchronously or later via a **webhook**; the service moves the payment through a strict **state machine** (pending → authorized → captured / failed / refunded).",
+      "Each state change writes balanced **ledger entries** (debits = credits) in the same database transaction, with an outbox event for downstream services.",
+      "Nightly **reconciliation** compares the ledger with PSP settlement files and flags mismatches.",
+    ],
+    example: {
+      title: "the timeout problem",
+      lines: [
+        "You call the PSP to charge $100 and the request times out. Did it succeed?",
+        "Wrong: retry with a new request → the customer may be charged **$200**.",
+        "Right: retry with the **same idempotency key**, or query the PSP for that key. The PSP returns the original outcome, so the charge happens exactly once.",
+      ],
+    },
+    terms: [
+      ["PSP", "Payment service provider that connects you to card networks and banks."],
+      ["Double-entry ledger", "Every transaction is recorded as equal debits and credits across accounts."],
+      ["Authorize vs capture", "Reserving funds on a card, then actually collecting them."],
+      ["Webhook", "An HTTP callback the PSP sends when a payment's status changes."],
+      ["Reconciliation", "Matching internal records with external statements to find discrepancies."],
+    ],
+    mistakes: [
+      "Using floating-point numbers for money; use integer minor units (cents) or decimals.",
+      "Treating a timeout as a failure and retrying without an idempotency key.",
+      "Updating balances in place without an immutable ledger, so there's no audit trail.",
+    ],
+    inPractice: [
+      "Stripe's idempotency keys and Uber/Airbnb's internal ledgers are well-known designs.",
+      "Most fintechs run strongly consistent relational databases for ledgers, often with append-only tables.",
+    ],
+    takeaways: [
+      "Idempotency keys everywhere, end to end.",
+      "A double-entry, append-only ledger is the source of truth.",
+      "Reconcile daily; never assume external systems agree with you.",
+    ],
+  },
+
+  "hld/typeahead": {
+    intro: [
+      "Typeahead (autocomplete) suggests completions as a user types into a search box, like Google or Amazon. It has to respond in well under 100 ms for every keystroke, so suggestions are **precomputed** rather than calculated on the fly.",
+      "The usual approach is a **trie** (prefix tree) where each node stores the top-k most popular completions for that prefix. A separate offline pipeline aggregates search logs to update popularity counts.",
+    ],
+    analogy:
+      "It's like a librarian who has already prepared a little card for every possible beginning of a book title, listing the ten most borrowed books that start that way. When you say \"Har\", they just hand you the \"Har\" card instead of searching the whole catalogue.",
+    how: [
+      "Log every completed search query with a timestamp.",
+      "An offline job (hourly/daily) aggregates query counts, applies time decay and filters offensive or rare queries.",
+      "Build a trie where each node stores its **top-k completions**; serialize it and load it into memory on serving nodes.",
+      "On each keystroke (debounced ~100 ms), the client calls `GET /suggest?q=har`; the server walks to that node and returns its list.",
+      "Cache popular prefixes at the CDN/browser, and shard large tries by prefix range.",
+    ],
+    example: {
+      title: "why store top-k per node",
+      lines: [
+        "Without it, typing \"a\" means scanning every query starting with \"a\": millions of entries.",
+        "With top-10 stored at each node, a lookup is O(prefix length): a handful of pointer hops, then return 10 strings.",
+        "Memory: 10M distinct queries × ~30 nodes each, deduplicated by shared prefixes, still fits in tens of GB, which can be sharded.",
+      ],
+    },
+    terms: [
+      ["Trie", "A tree where each path from the root spells a prefix."],
+      ["Top-k", "The k highest-scoring items, here the most popular completions."],
+      ["Debounce", "Waiting until the user pauses typing before sending a request."],
+      ["Time decay", "Weighting recent searches more than old ones so trends surface."],
+      ["Personalization", "Blending in the user's own history or location with global suggestions."],
+    ],
+    mistakes: [
+      "Querying the database with `LIKE 'har%'` on every keystroke.",
+      "Updating the trie synchronously on every search, which causes heavy contention.",
+      "No filtering, so offensive or private queries appear as suggestions.",
+    ],
+    inPractice: [
+      "Google, Amazon and LinkedIn precompute suggestions offline and personalize on top.",
+      "Elasticsearch offers completion suggesters built on similar finite-state structures.",
+    ],
+    takeaways: [
+      "Precompute top-k per prefix; serve from memory.",
+      "Update popularity offline with decay and filters.",
+      "Debounce on the client and cache hot prefixes.",
+    ],
+  },
+
+  "hld/web-crawler": {
+    intro: [
+      "A web crawler downloads billions of web pages to build a search index or dataset. It starts from seed URLs, fetches pages, extracts links and adds new URLs to a queue called the **URL frontier**, repeating indefinitely.",
+      "The challenges are scale (billions of pages), **politeness** (not overloading any single website), avoiding duplicate content and traps, and deciding what to re-crawl and how often.",
+    ],
+    analogy:
+      "Imagine exploring a giant city by following every street sign. You keep a to-visit list, cross off addresses already visited, avoid knocking on the same door every second, and skip buildings that are just copies of ones you've already seen.",
+    how: [
+      "Seed URLs go into the **frontier**, which has priority queues (important pages first) and per-host queues for politeness.",
+      "Fetcher workers take URLs, respect **robots.txt** and per-host rate limits, resolve DNS (cached) and download pages.",
+      "Parsers extract text and links; links are normalized and checked against a **seen-URL set** (often a Bloom filter).",
+      "Content is fingerprinted (e.g. SimHash) to detect near-duplicates before storing it.",
+      "New URLs are added back to the frontier with priorities and re-crawl schedules based on how often each page changes.",
+    ],
+    example: {
+      title: "sizing",
+      lines: [
+        "Goal: 1B pages per week → ~1,650 pages/s. Average page 100 KB → ~165 MB/s of downloads.",
+        "Storage: 1B × 100 KB = **100 TB per crawl**, compressed perhaps to 25 TB.",
+        "Seen-URL Bloom filter for 10B URLs at 1% false positives ≈ **12 GB** of memory.",
+      ],
+    },
+    terms: [
+      ["URL frontier", "The prioritized queue of URLs waiting to be crawled."],
+      ["Politeness", "Limiting request rate per website so the crawler doesn't overload it."],
+      ["robots.txt", "A file where sites declare which paths crawlers may access."],
+      ["Bloom filter", "A compact probabilistic set that answers \"definitely not seen\" or \"probably seen\"."],
+      ["Crawler trap", "Pages that generate infinite URLs, such as endless calendars."],
+    ],
+    mistakes: [
+      "One global FIFO queue, which can hammer a single site with thousands of requests.",
+      "Not normalizing URLs, so the same page is crawled under many URL variants.",
+      "No depth or URL-pattern limits, so traps consume the crawl budget.",
+    ],
+    inPractice: [
+      "Googlebot and Bingbot crawl with adaptive per-host rates and change-frequency scheduling.",
+      "Common Crawl publishes petabytes of crawled web data used for research and AI training.",
+    ],
+    takeaways: [
+      "The frontier balances priority and per-host politeness.",
+      "Dedupe URLs (Bloom filter) and content (fingerprints).",
+      "Re-crawl based on how often pages change.",
+    ],
+  },
+
+  "hld/job-scheduler": {
+    intro: [
+      "A distributed job scheduler runs tasks at specific times or on a schedule (like cron), across many machines, reliably. Examples include sending a reminder email at 9 AM, running nightly reports or retrying a failed payment in an hour.",
+      "The key requirements are that jobs run **on time**, **at least once** (ideally effectively once), survive machine failures and scale to millions of scheduled jobs.",
+    ],
+    analogy:
+      "It's like an alarm-clock service for a whole company. Anyone can set an alarm, the service keeps a sorted list of upcoming alarms, and a team of assistants watches the list and does each task when its time comes. If one assistant falls asleep, another picks up the task.",
+    how: [
+      "Clients create a job with a schedule (one-off time or cron expression), payload and retry policy; it's stored durably.",
+      "Jobs are indexed by **next run time**, partitioned into time buckets (e.g. per minute) and shards.",
+      "Scheduler nodes each own some shards; every second they query jobs due now and push them to a **work queue**.",
+      "Workers execute jobs, with **leases** and heartbeats so a crashed worker's job is retried by someone else.",
+      "After a run, the next run time is computed (for recurring jobs), and results and attempts are recorded.",
+    ],
+    example: {
+      title: "10M reminders at 9:00",
+      lines: [
+        "A naive scan of the whole table at 9:00 is slow and creates a spike.",
+        "Bucketing by minute means the 9:00 bucket has its own index range; 100 shards each enqueue 100K jobs.",
+        "Workers scale out to drain the queue within a target window, e.g. all sent by 9:02.",
+      ],
+    },
+    terms: [
+      ["Cron expression", "A compact way to describe recurring schedules, like `0 9 * * MON`."],
+      ["Lease", "Temporary ownership of a job by a worker that expires if not renewed."],
+      ["At-least-once", "Each job runs one or more times; handlers must be idempotent."],
+      ["Time bucket", "Grouping jobs by due time to make polling efficient."],
+      ["Backfill / catch-up", "Running jobs that were missed during an outage."],
+    ],
+    mistakes: [
+      "One scheduler node, which is a single point of failure.",
+      "No idempotency, so a retried job sends a duplicate email or payment.",
+      "Thundering herd at round times (midnight, top of the hour) without spreading or queueing.",
+    ],
+    inPractice: [
+      "Airflow schedules data pipelines; Temporal and Quartz handle application jobs.",
+      "AWS EventBridge Scheduler and Google Cloud Scheduler offer managed versions.",
+    ],
+    takeaways: [
+      "Index jobs by next run time, partitioned into buckets and shards.",
+      "Separate scheduling (finding due jobs) from execution (workers).",
+      "Leases + idempotent handlers make retries safe.",
+    ],
+  },
+
+  "hld/collaborative-editor": {
+    intro: [
+      "A collaborative editor (Google Docs, Notion, Figma) lets several people edit the same document at the same time and see each other's changes instantly. The difficulty is **conflicts**: two people typing at the same position simultaneously must end up with the same document on every screen.",
+      "Two families of algorithms solve this: **Operational Transformation (OT)**, which adjusts concurrent operations through a central server, and **CRDTs** (conflict-free replicated data types), which are designed so edits can be merged in any order.",
+    ],
+    analogy:
+      "Two people edit the same printed page with pens. If Alice inserts a word at position 10 while Bob deletes a word at position 5, Alice's insertion should now land at position 6, not 10. OT is the rule book that adjusts edits for what others just did; CRDTs give every character a permanent name so position shifts don't matter.",
+    how: [
+      "Each client applies edits locally immediately (optimistic) and sends operations to the server over WebSocket.",
+      "With OT, the server orders operations per document and **transforms** concurrent ones against each other before broadcasting.",
+      "With CRDTs, each character gets a unique ID and position; any replica can merge operations in any order and converge.",
+      "The server persists an operation log plus periodic **snapshots** for fast loading.",
+      "Presence (cursors, selections) is broadcast separately and is not persisted.",
+    ],
+    example: {
+      title: "a concurrent edit",
+      lines: [
+        "Document: `cat`. Alice inserts \"s\" at index 3 → `cats`. Bob simultaneously inserts \"!\" at index 3.",
+        "Without transformation, the result depends on arrival order: `cats!` on one screen and `cat!s` on another.",
+        "With OT (tie broken by user ID) or a CRDT, every client converges to the same text, e.g. `cats!`.",
+      ],
+    },
+    terms: [
+      ["Operational Transformation", "Adjusting concurrent operations so they can be applied in different orders consistently."],
+      ["CRDT", "A data type whose replicas always converge regardless of the order updates arrive."],
+      ["Convergence", "All replicas end up with the same state once they've seen the same operations."],
+      ["Snapshot", "A saved full state so clients don't replay the whole history."],
+      ["Presence", "Live cursors and selections of other collaborators."],
+    ],
+    mistakes: [
+      "Locking the whole document (or paragraph) while someone types.",
+      "Last-write-wins on the entire document, losing other people's edits.",
+      "Replaying years of operations on every document open instead of using snapshots.",
+    ],
+    inPractice: [
+      "Google Docs uses OT with a central server; Figma uses a server-authoritative approach inspired by CRDTs.",
+      "Yjs and Automerge are popular open-source CRDT libraries.",
+    ],
+    takeaways: [
+      "Apply locally, sync operations, converge everywhere.",
+      "OT needs a central ordering server; CRDTs merge in any order.",
+      "Operation log + snapshots for durability and fast loads.",
+    ],
+  },
+
+  "hld/ticket-booking": {
+    intro: [
+      "A ticket booking system (Ticketmaster, BookMyShow) sells a fixed number of seats, often to huge crowds at the exact moment sales open. Its core promise is that **no seat is ever sold twice**, while staying responsive under extreme spikes.",
+      "The design separates **browsing** (high-volume, cacheable reads) from **reserving** (contended writes), uses temporary **seat holds** during checkout, and often puts a **virtual waiting room** in front for big on-sales.",
+    ],
+    analogy:
+      "It's like a theatre box office on opening day. People queue outside (waiting room), are let in a few at a time, and when someone points at a seat, the clerk puts a \"reserved\" card on it for 10 minutes while they pay. If they don't pay in time, the card comes off and the seat goes back on sale.",
+    how: [
+      "Event and seat-map data are served from cache/CDN; seat availability is refreshed frequently but can be slightly stale.",
+      "A user selects seats; the booking service tries to **hold** them atomically, e.g. `UPDATE seats SET status='HELD', hold_until=now()+10m WHERE id IN (...) AND status='AVAILABLE'`.",
+      "If all rows updated, the hold succeeds; otherwise it's rejected and the user picks again.",
+      "The user pays; on success, seats become `BOOKED` and a ticket is issued. Expired holds are released by a background job or TTL.",
+      "For huge launches, a **waiting room** admits users at a controlled rate so the booking tier is never overwhelmed.",
+    ],
+    example: {
+      title: "a stadium on-sale",
+      lines: [
+        "60,000 seats, 2M fans arrive at 10:00.",
+        "The waiting room admits 2,000 users per minute, so the booking system sees steady load instead of a 2M-request spike.",
+        "Seat holds use conditional updates, so two users clicking the same seat at the same millisecond can't both win.",
+      ],
+    },
+    terms: [
+      ["Seat hold", "A temporary reservation with an expiry while the user pays."],
+      ["Optimistic concurrency", "Updating only if the row is still in the expected state, otherwise retrying."],
+      ["Virtual waiting room", "A queue page that admits users gradually to protect the backend."],
+      ["Overselling", "Selling more tickets than seats, the core failure to avoid."],
+      ["Bot protection", "Measures such as CAPTCHAs and purchase limits to stop scalpers."],
+    ],
+    mistakes: [
+      "Read-then-write checks without a condition or lock, which oversell under concurrency.",
+      "Holding database locks during the entire payment step.",
+      "No hold expiry, so abandoned carts lock seats forever.",
+    ],
+    inPractice: [
+      "Ticketmaster uses a queue-based waiting room for major tours.",
+      "Airlines and cinemas use similar hold-then-confirm flows with timeouts.",
+    ],
+    takeaways: [
+      "Atomic conditional updates guarantee no double booking.",
+      "Short holds with expiry during payment.",
+      "Waiting rooms convert spikes into steady load.",
+    ],
+  },
+
+  "hld/live-sports-streaming": {
+    intro: [
+      "Live sports streaming (a cricket World Cup final, the Super Bowl) is video streaming with no second chances: tens of millions of people join within minutes, all want low delay, and the whole audience watches the same moment. A decisive wicket or goal can multiply concurrent viewers in seconds.",
+      "The pipeline ingests camera feeds, encodes them live into a **bitrate ladder**, packages them into short segments and pushes them through **multiple CDNs**. It also has to handle multiple audio tracks (commentary in several languages), ads, and graceful degradation when demand outruns capacity.",
+    ],
+    analogy:
+      "It's like broadcasting one live concert to every cinema in a country at once. There's one stage, a production truck that makes versions for big and small screens, and thousands of cinemas each receiving the feed. If too many people show up, you don't stop the show. You turn down the picture quality slightly so everyone still sees it.",
+    how: [
+      "Venue feeds are sent over redundant links to cloud **ingest**; a **live encoder** produces the ladder (e.g. 240p → 4K) and separate audio tracks per language.",
+      "A **packager** cuts 2–6 second segments (or smaller CMAF chunks for low latency) and updates HLS/DASH manifests.",
+      "Segments go to an origin shield and **multiple CDNs**; traffic is steered between CDNs based on real-time health and capacity.",
+      "Players use ABR and can pick a commentary language; the server can **cap the ladder** (e.g. remove 4K) during extreme peaks to protect capacity.",
+      "Capacity is **pre-warmed** before the match from forecasts, and non-essential features (comments, recommendations) degrade first.",
+    ],
+    example: {
+      title: "the final over",
+      lines: [
+        "25M concurrent viewers at an average of 3 Mbps = **75 Tbps** of egress.",
+        "If 4K viewers (20 Mbps) are capped to 1080p (6 Mbps) during the final over, that frees large amounts of bandwidth without anyone losing the stream.",
+        "Segments are identical for everyone, so CDN hit ratios approach 99%; the origin sees only a tiny fraction.",
+      ],
+    },
+    terms: [
+      ["Live encoder", "Converts the incoming feed into multiple qualities in real time."],
+      ["Glass-to-glass latency", "Delay from the camera lens to the viewer's screen."],
+      ["Multi-CDN", "Using several CDN providers and steering traffic between them."],
+      ["Origin shield", "A caching layer that protects the origin from CDN misses."],
+      ["Ladder capping", "Temporarily removing the highest qualities to reduce total bandwidth."],
+    ],
+    mistakes: [
+      "Relying on autoscaling to react to a spike that happens in seconds; pre-provision instead.",
+      "One CDN as a single point of failure for a once-a-year event.",
+      "Treating every feature as critical, so chat or recommendations take down video playback.",
+    ],
+    inPractice: [
+      "Disney+ Hotstar has served tens of millions of concurrent cricket viewers with pre-warming and graceful degradation.",
+      "Amazon Prime Video and YouTube stream live sports with multi-CDN steering and low-latency HLS.",
+    ],
+    takeaways: [
+      "Pre-warm capacity; spikes are faster than autoscaling.",
+      "Multi-CDN and redundant ingest remove single points of failure.",
+      "Degrade quality and extras before ever dropping the stream.",
+    ],
+  },
+
+  "hld/dropbox": {
+    intro: [
+      "A file sync service (Dropbox, Google Drive, OneDrive) keeps files in sync across a user's devices and lets them share files with others. Files can be gigabytes, networks are unreliable, and users edit files offline.",
+      "The key ideas are splitting files into **chunks** identified by content hash, uploading only chunks that changed, storing file **metadata** separately from file **content**, and notifying other devices when something changes.",
+    ],
+    analogy:
+      "It's like storing a big book as numbered chapters. If you fix a typo in chapter 7, you only send a new chapter 7, not the whole book. And if two books share the same chapter, the library keeps just one copy of it.",
+    how: [
+      "The desktop client watches the folder; when a file changes, it splits it into ~4 MB **chunks** and hashes each.",
+      "It asks the server which chunk hashes are missing, then uploads only those directly to object storage (pre-signed URLs, resumable).",
+      "It commits a new **file version** in the metadata database: file path, version number and ordered list of chunk hashes.",
+      "A notification service (long poll/WebSocket) tells the user's other devices that the folder changed; they fetch the new metadata and download missing chunks.",
+      "Conflicts (two offline edits to the same version) produce a \"conflicted copy\" rather than silently overwriting.",
+    ],
+    example: {
+      title: "editing a 1 GB video project file",
+      lines: [
+        "1 GB file = 256 chunks of 4 MB. The user changes a small section.",
+        "Only **2 chunks** have new hashes, so only 8 MB is uploaded instead of 1 GB.",
+        "If 1,000 users store the same installer, content-addressed dedupe stores it once.",
+      ],
+    },
+    terms: [
+      ["Chunking", "Splitting files into blocks so only changed parts are transferred."],
+      ["Content hash", "A hash of a chunk's bytes, used as its ID and for deduplication."],
+      ["Metadata service", "Stores file trees, versions and chunk lists, separate from file bytes."],
+      ["Delta sync", "Transferring only the differences between versions."],
+      ["Conflicted copy", "A second file created when two edits can't be merged automatically."],
+    ],
+    mistakes: [
+      "Uploading whole files on every change.",
+      "Streaming file bytes through application servers instead of directly to object storage.",
+      "Last-writer-wins on conflicts, silently losing a user's work.",
+    ],
+    inPractice: [
+      "Dropbox moved storage from S3 to its own Magic Pocket system to cut costs at exabyte scale.",
+      "Google Drive and OneDrive use similar chunk-level sync with metadata databases.",
+    ],
+    takeaways: [
+      "Chunk + hash → upload only what changed, and dedupe.",
+      "Metadata and content are separate systems.",
+      "Notify devices of changes; surface conflicts instead of hiding them.",
+    ],
+  },
+
+  "hld/top-k": {
+    intro: [
+      "A top-K system answers questions like \"the 100 most-viewed videos in the last hour\" or \"trending hashtags today\" over a huge, continuous stream of events. Counting everything exactly in one place doesn't scale, so the design combines **stream processing**, **partitioned counting** and sometimes **approximate** data structures.",
+      "A common pattern has a fast, approximate path for real-time results and a slower, exact batch path for accurate reports.",
+    ],
+    analogy:
+      "It's like counting votes in a national election. Each polling station counts its own votes and sends its local top candidates to a regional office, which combines them and sends the regional leaders to the national office. Nobody has to see every single ballot in one room.",
+    how: [
+      "Events (views, plays, searches) flow into Kafka, partitioned by item ID so each item's events go to one partition.",
+      "Stream processors (Flink) count per item in **time windows** (e.g. 1-minute tumbling windows) and keep a local top-K heap per partition.",
+      "An aggregation step merges the partition top-Ks into a global top-K per window and writes it to a fast store (Redis).",
+      "Longer ranges (last hour, last day) combine minute-level results.",
+      "For huge cardinality, use **Count-Min Sketch** plus a heap to estimate counts in fixed memory; a nightly batch job recomputes exact results.",
+    ],
+    example: {
+      title: "trending videos",
+      lines: [
+        "1M view events/s across 100M distinct videos.",
+        "100 partitions, each counting ~10K events/s and keeping its own top-100.",
+        "The merger combines 100 × 100 = 10,000 candidates into the global top-100 every minute: trivially cheap.",
+      ],
+    },
+    terms: [
+      ["Top-K", "The K items with the highest counts or scores."],
+      ["Tumbling window", "Fixed, non-overlapping time intervals such as each minute."],
+      ["Sliding window", "A window that moves continuously, such as the last 60 minutes."],
+      ["Count-Min Sketch", "Probabilistic structure that estimates counts in fixed memory, never undercounting."],
+      ["Heavy hitter", "An item that appears very frequently in a stream."],
+    ],
+    mistakes: [
+      "A single counter table updated on every event, which becomes a write hotspot.",
+      "Merging partition results incorrectly when items aren't partitioned by key.",
+      "Promising exact real-time counts when approximate is enough.",
+    ],
+    inPractice: [
+      "Twitter/X trends, YouTube trending and Spotify charts are built on stream processing pipelines.",
+      "Redis has a built-in Top-K and Count-Min Sketch module (RedisBloom).",
+    ],
+    takeaways: [
+      "Partition by item, count locally, merge top-Ks.",
+      "Windowed counts make time ranges cheap.",
+      "Approximate in real time, exact in batch.",
+    ],
+  },
+
+  "hld/ad-click-aggregator": {
+    intro: [
+      "An ad click aggregator counts clicks and impressions per ad, campaign and time window so advertisers can see results and be billed correctly. Volumes are huge (millions of events per second) and the numbers are **money**, so duplicates, losses and fraud must be handled carefully.",
+      "The design is a streaming pipeline with **exactly-once** aggregation semantics, late-event handling via **watermarks**, and a batch reconciliation path that corrects real-time numbers.",
+    ],
+    analogy:
+      "It's like a toll booth system counting cars to bill a highway operator. Cameras at every booth send records; the central office counts per hour, ignores duplicate photos of the same car, accepts records that arrive a little late and does a full recount at month end before sending the invoice.",
+    how: [
+      "Click events go through a redirect service that logs `{clickId, adId, userId, ts}` and redirects the user to the advertiser.",
+      "Events are written to Kafka, partitioned by ad ID.",
+      "Flink aggregates per ad per minute with **event-time windows**, deduplicating by click ID, and uses **watermarks** to decide when a window is complete.",
+      "Results are written to an OLAP store (ClickHouse, Druid, Pinot) for dashboards; checkpointing + transactional sinks give exactly-once results.",
+      "A nightly batch job recomputes from raw logs, filters fraud, and is used for billing.",
+    ],
+    example: {
+      title: "late events",
+      lines: [
+        "A phone clicks an ad at 10:00:58 while offline; the event arrives at 10:03:10.",
+        "With a 5-minute allowed lateness, the 10:00 window is updated and the dashboard corrects itself.",
+        "Events later than that are logged to a side output and picked up by the nightly batch for billing accuracy.",
+      ],
+    },
+    terms: [
+      ["Event time vs processing time", "When the event happened vs when the system processed it."],
+      ["Watermark", "A signal that the stream has probably seen all events up to a certain time."],
+      ["Exactly-once", "Each event affects the final result exactly once, despite retries."],
+      ["OLAP store", "A database optimized for fast aggregations over large datasets."],
+      ["Click fraud", "Fake clicks from bots or competitors that must be filtered out."],
+    ],
+    mistakes: [
+      "Aggregating by processing time, so delays and restarts shift clicks into the wrong windows.",
+      "No dedupe, so retries inflate counts and overbill advertisers.",
+      "Billing from the real-time path without batch reconciliation.",
+    ],
+    inPractice: [
+      "Google Ads and Meta run lambda/kappa-style pipelines with streaming plus batch correction.",
+      "Apache Pinot and Druid were built at LinkedIn and Metamarkets for real-time ad analytics.",
+    ],
+    takeaways: [
+      "Event-time windows + watermarks handle late data.",
+      "Dedupe by click ID and use exactly-once sinks.",
+      "Real-time for dashboards, batch for billing.",
+    ],
+  },
+
+  "hld/live-comments": {
+    intro: [
+      "Live comments show viewers' comments on a live video or post in real time, like Facebook Live or YouTube Live chat. The challenge is **fan-out**: one comment on a popular stream must reach millions of viewers within a second or two.",
+      "The design uses persistent connections (WebSocket or SSE) on many edge servers, a **pub/sub layer** that routes comments only to servers that have viewers of that video, and smart sampling when comment volume becomes unreadable anyway.",
+    ],
+    analogy:
+      "It's like announcements in a giant stadium with many sections. A message goes to a central desk, which forwards it only to the section speakers where fans of that game are sitting. Each section speaker then plays it for everyone nearby.",
+    how: [
+      "Viewers open an SSE/WebSocket connection to an edge **real-time server** and subscribe to `video:123`.",
+      "Each real-time server tells the pub/sub layer which video IDs it has subscribers for.",
+      "A new comment is validated, moderated, stored and published to the `video:123` channel.",
+      "The pub/sub layer forwards it only to servers with subscribers; each server pushes it to its local connections.",
+      "For very hot streams, servers **sample or batch** comments (e.g. send 20 per second) since no human can read 5,000 per second.",
+    ],
+    example: {
+      title: "a viral live stream",
+      lines: [
+        "2M viewers spread across 400 real-time servers (5,000 connections each).",
+        "One comment → 400 pub/sub messages → 2M pushes, each server handling only its local 5,000.",
+        "At 3,000 comments/s, each viewer gets a sampled 20/s, preferring friends' comments and highly ranked ones.",
+      ],
+    },
+    terms: [
+      ["SSE", "Server-Sent Events: a one-way stream from server to client over HTTP."],
+      ["Pub/sub", "Publishers send to channels; subscribers receive from channels they joined."],
+      ["Fan-out", "Delivering one message to many recipients."],
+      ["Sampling", "Delivering a representative subset when volume is too high to show all."],
+      ["Backpressure", "Slowing or dropping messages when consumers can't keep up."],
+    ],
+    mistakes: [
+      "Broadcasting every comment to every real-time server, regardless of what their viewers watch.",
+      "Clients polling the database every second.",
+      "Not handling slow clients, so their buffers grow until the server runs out of memory.",
+    ],
+    inPractice: [
+      "Facebook Live and LinkedIn Live use subscription-aware routing to edge servers.",
+      "Twitch chat handles hugely popular streams with sharded chat servers and rate limits.",
+    ],
+    takeaways: [
+      "Subscription-aware pub/sub avoids broadcasting everything everywhere.",
+      "Edge servers fan out to local connections.",
+      "Sample and rate-limit when volume exceeds what humans can read.",
+    ],
+  },
+
+  "hld/yelp-nearby": {
+    intro: [
+      "A proximity service like Yelp or Google Maps \"restaurants near me\" finds businesses within a radius of a location, filtered by category, rating or opening hours, and ranks them. Unlike ride-hailing, the businesses rarely move, so the data is **read-heavy and mostly static**.",
+      "The core technique is a **geospatial index**: geohash, quadtree, H3 or the geo features of databases like PostGIS and Elasticsearch, so you can find nearby points without scanning everything.",
+    ],
+    analogy:
+      "It's like a city map divided into labelled squares. To find coffee shops near you, you look at your square and the eight squares around it, instead of checking every coffee shop in the country.",
+    how: [
+      "Business data (location, category, hours, rating) lives in a primary database; changes are rare.",
+      "Each business is indexed by **geohash** (or quadtree cell) at a suitable precision.",
+      "A query computes the user's cell and neighbours, fetches candidate businesses, then filters by exact distance and attributes.",
+      "Results are ranked by distance, rating, relevance and personalization, then paginated.",
+      "Because data changes slowly, indexes are replicated widely and heavily cached; reviews and photos are separate services.",
+    ],
+    example: {
+      title: "geohash precision",
+      lines: [
+        "Geohash length 6 ≈ cells of 1.2 km × 0.6 km; length 5 ≈ 4.9 km × 4.9 km.",
+        "A 1 km search uses length-6 cells: the user's cell + 8 neighbours covers the radius.",
+        "In a dense city that might return 2,000 candidates; filtering and ranking them takes a few milliseconds.",
+      ],
+    },
+    terms: [
+      ["Geohash", "Encodes latitude/longitude into a string; shared prefixes mean nearby locations."],
+      ["Quadtree", "Recursively splits the map into four until each cell has few points."],
+      ["Radius search", "Finding all points within a distance of a location."],
+      ["Haversine distance", "Distance between two points on a sphere."],
+      ["Edge of cell problem", "Nearby points can be in a neighbouring cell, so neighbours must be searched."],
+    ],
+    mistakes: [
+      "Scanning all businesses and computing distance for each.",
+      "Searching only the user's own cell and missing places just across the boundary.",
+      "Using the same cell size in dense cities and empty countryside (quadtrees adapt better).",
+    ],
+    inPractice: [
+      "Yelp uses Elasticsearch geo queries; many apps use PostGIS or Redis GEO commands.",
+      "Google Maps uses S2 cells (a sphere-based hierarchy) for its spatial indexes.",
+    ],
+    takeaways: [
+      "Spatial index + neighbouring cells = fast nearby search.",
+      "Read-heavy and static, so replicate and cache aggressively.",
+      "Filter candidates by exact distance, then rank.",
+    ],
+  },
+
+  "hld/chatgpt": {
+    intro: [
+      "Designing a ChatGPT-style assistant combines a classic chat product (conversations, history, accounts) with a very unusual backend: **GPU-based model inference** that is slow, expensive and limited in capacity. A response streams token by token over several seconds, and a single GPU server can only handle so many simultaneous requests.",
+      "The key design concerns are **streaming** responses, managing scarce GPU capacity (queueing, batching, rate limits by plan), managing conversation **context** and safety checks before and after generation.",
+    ],
+    analogy:
+      "It's like a busy restaurant with a few very talented chefs (GPUs). Waiters (API servers) take orders quickly, but cooking takes time. The kitchen cooks many dishes at once (batching), serves each course as it's ready (streaming), and VIP members (paid plans) get priority when the kitchen is full.",
+    how: [
+      "The client sends a message; the API stores it, loads recent conversation history and builds the **prompt** (system prompt + history + retrieved context).",
+      "Safety filters check the input; per-user and per-plan **rate limits** (requests and tokens) are applied.",
+      "The request goes to an **inference router** that picks a model replica with capacity; inference servers use **continuous batching** and a **KV cache**.",
+      "Tokens stream back to the client over **SSE** as they're generated.",
+      "The final response is stored, moderated and used to update conversation summaries for long chats.",
+    ],
+    example: {
+      title: "capacity math",
+      lines: [
+        "1M concurrent active chats; an average answer is 500 tokens generated at 50 tokens/s → 10 s per answer.",
+        "If one GPU replica serves ~100 concurrent streams with batching, you need ~**10,000 replicas** at peak.",
+        "That's why caching, smaller models for simple queries and plan-based prioritization matter so much.",
+      ],
+    },
+    terms: [
+      ["Token", "A chunk of text (roughly ¾ of a word) the model reads and produces."],
+      ["Streaming", "Sending tokens to the client as they're generated."],
+      ["Context window", "The maximum number of tokens the model can consider at once."],
+      ["Continuous batching", "Adding and removing requests from a running GPU batch dynamically."],
+      ["KV cache", "Stored attention data for previous tokens so generation doesn't recompute them."],
+    ],
+    mistakes: [
+      "Waiting for the full answer before showing anything: users perceive multi-second latency.",
+      "Sending the entire conversation history forever, which blows the context window and cost.",
+      "Rate limiting only by requests, while one request can consume 100K tokens.",
+    ],
+    inPractice: [
+      "OpenAI, Anthropic and Google stream over SSE and enforce token-based rate limits per tier.",
+      "vLLM and TensorRT-LLM provide continuous batching and paged KV caches for serving.",
+    ],
+    takeaways: [
+      "Stream tokens over SSE; time-to-first-token is the key latency metric.",
+      "GPU capacity is the bottleneck: batch, route and prioritize.",
+      "Manage context: summarize long chats and retrieve only what's relevant.",
+    ],
+  },
+
+  "hld/metrics-monitoring": {
+    intro: [
+      "A metrics and monitoring system (Datadog, Prometheus, Grafana) collects numeric measurements such as CPU, request rates and latencies from thousands of servers, stores them as **time series**, draws dashboards and fires alerts. It must ingest millions of data points per second and answer queries over days or months quickly.",
+      "The special challenges are **time-series storage** (compression, downsampling, retention) and **cardinality**: every unique combination of labels is a separate series, which can explode.",
+    ],
+    analogy:
+      "It's like a hospital's vital-signs monitors for every patient. Each monitor records heart rate every few seconds; the nurses' station shows dashboards and sounds an alarm when a value crosses a threshold. Old readings are summarized into hourly averages so the archive doesn't fill up.",
+    how: [
+      "Agents on hosts collect metrics and either **push** them to collectors or are **scraped** (pulled) by the monitoring system.",
+      "Data points `(series ID, timestamp, value)` go through Kafka to a **time-series database** that compresses them (delta-of-delta timestamps, XOR-compressed values).",
+      "Recent data is kept at full resolution; older data is **downsampled** (1-minute, then 1-hour averages) and moved to cheaper storage.",
+      "A query engine evaluates expressions like \"p99 latency by service over 5 minutes\" for dashboards.",
+      "An alerting engine evaluates rules continuously and routes notifications, with deduplication and silencing.",
+    ],
+    example: {
+      title: "ingestion and compression",
+      lines: [
+        "10,000 hosts × 1,000 series each × 1 point every 10 s = **1M points/s**.",
+        "Raw: 16 bytes per point ≈ 1.4 TB/day. With Gorilla-style compression (~1.4 bytes/point) ≈ **120 GB/day**.",
+        "Downsampling after 7 days to 1-minute resolution cuts long-term storage by another 6×.",
+      ],
+    },
+    terms: [
+      ["Time series", "A sequence of values for one metric and label set over time."],
+      ["Cardinality", "The number of unique time series, driven by label combinations."],
+      ["Downsampling", "Reducing resolution of old data by aggregating it."],
+      ["Push vs pull", "Agents send metrics to the server vs the server scrapes endpoints."],
+      ["Alert rule", "A condition evaluated over metrics that triggers notifications."],
+    ],
+    mistakes: [
+      "Labels with unbounded values (user ID, request ID), which creates millions of series.",
+      "Keeping full-resolution data forever.",
+      "Running the monitoring system in the same failure domain it is supposed to watch.",
+    ],
+    inPractice: [
+      "Facebook's Gorilla paper introduced the time-series compression used widely today.",
+      "Prometheus (pull-based), M3 at Uber and Monarch at Google run at very large scale.",
+    ],
+    takeaways: [
+      "Time-series databases rely on heavy compression and downsampling.",
+      "Control label cardinality or costs explode.",
+      "Keep monitoring independent from what it monitors.",
+    ],
+  },
+};

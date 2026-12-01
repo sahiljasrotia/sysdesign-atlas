@@ -63,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 {navTracks.map((t) => <a key={t.id} href={`/${t.id}`}>{t.short}</a>)}
                 <a href="/roadmaps">Roadmaps</a>
                 <a href="/practice">Practice</a>
+                <a href="/glossary">Glossary</a>
               </div>
             </div>
           </footer>
