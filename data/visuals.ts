@@ -34,6 +34,7 @@ export const visuals: Record<string, VizSpec> = {
       { name: "Invalidate via CDC", path: "db>cdc>redis" },
     ],
     focus: ["api redis db", "redis db cdc l1", null],
+    compareFor: [0],
   },
   "fundamentals/databases-storage": {
     nodes: [
@@ -52,6 +53,7 @@ export const visuals: Record<string, VizSpec> = {
     ],
     focus: [null, null],
     simFor: [0],
+    compareFor: [1],
   },
   "fundamentals/messaging-streaming": {
     nodes: [
@@ -107,6 +109,7 @@ export const visuals: Record<string, VizSpec> = {
       { name: "BFF aggregation", path: "web>gql>a>gql>b>gql>web" },
     ],
     focus: [null, "web gw b"],
+    compareFor: [0],
   },
   "fundamentals/observability": {
     nodes: [
@@ -200,6 +203,7 @@ export const visuals: Record<string, VizSpec> = {
       { name: "Read feed (hybrid)", path: "rd>fs>fc>fs>pdb>fs>rk>fs>rd" },
     ],
     focus: ["ps k fo fc fs pdb", "fs rk fc"],
+    compareFor: [0],
   },
   "hld/chat-system": {
     nodes: [
@@ -1122,16 +1126,16 @@ Object.assign(visuals, {
     groups: ["Forward sync (old → new)|3,0,3,1", "Safety nets|3,2,2,1"],
     nodes: [
       "app|App servers|service|0,1|Every read and write goes through the data-access layer",
-      "dal|Data-access layer|lb|1,1|Flags: write target, read % to new, shadow reads, pause writes",
+      "dal|Data-access layer|lb|1,1|OrderRepository with MySQL + Mongo implementations; flags pick which serves",
       "flags|Flag service|state|1,2|Changes take effect in seconds, no deploy",
-      "old|Old DB|db|2,0|Source of truth until cutover; its WAL/binlog feeds CDC",
-      "bf|Backfill job|worker|2,2|Copies the snapshot in throttled primary-key chunks (insert-if-absent)",
+      "old|MySQL (old)|db|2,0|Source of truth until cutover; its binlog feeds CDC",
+      "bf|Backfill job|worker|2,2|Reads orders + items in chunks, builds documents, inserts if absent",
       "cdc|CDC connector|worker|3,0|Debezium / DMS: reads the log from the snapshot position",
-      "k|Kafka|queue|4,0|Keyed by primary key, so each row's changes stay in order",
-      "tx|Transformer|service|5,0|Old schema → new model; idempotent upserts",
-      "new|New DB|db|5,1|Gets the backfill + every change; source of truth after cutover",
+      "k|Kafka|queue|4,0|Keyed by order id for every table, so one order's changes stay in order",
+      "tx|Transformer|service|5,0|Rows → documents: order_items events update the parent order; idempotent upserts",
+      "new|MongoDB (new)|db|5,1|Gets the backfill + every change; source of truth after cutover",
       "ver|Verifier|monitor|3,2|Row counts, chunk checksums, shadow-read mismatch reports",
-      "rev|Reverse CDC|worker|4,2|New → old during the rollback window",
+      "rev|Reverse sync|worker|4,2|Documents → rows during the rollback window",
     ],
     edges: [
       "app>dal", "flags>dal|flags", "dal>old|reads + writes", "dal>new|read % · writes after cutover",
@@ -1146,8 +1150,9 @@ Object.assign(visuals, {
       { name: "Shadow read", path: "app>dal>old>dal>new" },
       { name: "After cutover + reverse sync", path: "app>dal>new>rev>old" },
     ],
-    focus: ["app dal old new", "app dal flags", "old bf cdc k tx new", "ver old new dal", "dal new flags", "dal flags cdc new", "rev new old", "tx new cdc", "old cdc k tx bf"],
+    focus: ["app dal old new", "app dal flags", "old bf cdc k tx new", "ver old new dal", "dal new flags", "dal flags cdc new", "rev new old", "tx new bf", "dal new tx", "old cdc k tx bf"],
     simFor: [2, 3, 4, 5, 6],
+    compareFor: [7, 8],
   },
   "hld/online-schema-change": {
     nodes: [
@@ -1208,6 +1213,33 @@ Object.assign(visuals, {
   },
 } as Record<string, VizSpec>);
 
+/* ───────────── Load balancing ───────────── */
+Object.assign(visuals, {
+  "fundamentals/load-balancing-networking": {
+    groups: ["Edge|1,0,1,3", "Smart routing|2,0,1,3"],
+    nodes: [
+      "u|Users|client|0,1|",
+      "dns|GeoDNS / Anycast|external|1,0|Sends users to the nearest healthy region",
+      "l4|L4 load balancer|lb|1,1|NLB / Maglev: TCP & UDP, static IPs, millions of connections, sees only IPs and ports",
+      "l7|L7 proxies|lb|2,1|Envoy / ALB fleet: ends TLS, routes each request by path, host or header, retries",
+      "hc|Health checks|monitor|2,2|Active probes + outlier detection eject bad servers",
+      "api|API service|service|3,0|Gets /api/*",
+      "web|Web / static|service|3,1|Gets everything else",
+      "ws|Realtime|service|3,2|Gets Upgrade: websocket",
+      "mesh|Service mesh|lb|4,1|Sidecars balance service-to-service calls: mTLS, retries, circuit breaking",
+      "db|DB / cache|db|4,2|TCP protocols: balanced at L4 or by a DB proxy",
+    ],
+    edges: ["u>dns|resolve", "u>l4|TCP :443", "l4>l7|spread connections", "l7>api|/api/*", "l7>web|/*", "l7>ws|websocket", "hc~>l7|eject unhealthy", "api>mesh", "mesh>db|TCP"],
+    flows: [
+      { name: "API request", path: "u>l4>l7>api>mesh>db" },
+      { name: "WebSocket", path: "u>l4>l7>ws" },
+    ],
+    focus: ["dns l4 l7 hc mesh", "l4 l7 api web ws", "l7 mesh hc"],
+    simFor: [0],
+    compareFor: [1],
+  },
+} as Record<string, VizSpec>);
+
 /** Interactive simulators keyed by "trackId/slug". */
 export const widgets: Record<string, string> = {
   "fundamentals/back-of-envelope": "estimate",
@@ -1255,4 +1287,16 @@ export const widgets: Record<string, string> = {
   "ai-fundamentals/inference-optimization": "cost",
   "ai-fundamentals/ml-fundamentals": "pr",
   "ai-system-design/fraud-detection": "pr",
+};
+
+/** Side-by-side comparison visuals keyed by "trackId/slug" (WIDGETS ids). */
+export const compares: Record<string, string> = {
+  "fundamentals/load-balancing-networking": "cmp-l4l7",
+  "fundamentals/caching": "cmp-cache",
+  "fundamentals/databases-storage": "cmp-storage",
+  "fundamentals/messaging-streaming": "cmp-queue-log",
+  "fundamentals/api-design": "cmp-api",
+  "hld/news-feed": "cmp-fanout",
+  "fundamentals/distributed-transactions": "cmp-txn",
+  "hld/zero-downtime-db-migration": "cmp-sql-mongo",
 };

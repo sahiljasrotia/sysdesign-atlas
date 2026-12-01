@@ -20,6 +20,8 @@ import { GeoPlayground } from "../playground/Geo";
 import { RealtimeSim } from "./patterns";
 import { LiveStreamPlayground } from "../playground/LiveStream";
 import { MigrationPlayground } from "../playground/Migration";
+import { LbLayers, CacheCompare, StorageCompare, QueueLogCompare, ApiCompare, FanoutCompare, TxnCompare } from "./compare";
+import { SqlToMongo } from "./sqlToMongo";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
 export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
@@ -59,4 +61,12 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   realtime: { label: "Polling vs push", C: RealtimeSim },
   "live-pg": { label: "Match-day spike playground", C: LiveStreamPlayground },
   "mig-pg": { label: "Migration playground", C: MigrationPlayground },
+  "cmp-l4l7": { label: "L4 vs L7", C: LbLayers },
+  "cmp-cache": { label: "Cache strategies compared", C: CacheCompare },
+  "cmp-storage": { label: "B-tree vs LSM", C: StorageCompare },
+  "cmp-queue-log": { label: "Queue vs log", C: QueueLogCompare },
+  "cmp-api": { label: "REST vs GraphQL vs gRPC", C: ApiCompare },
+  "cmp-fanout": { label: "Push vs pull feeds", C: FanoutCompare },
+  "cmp-txn": { label: "2PC vs saga", C: TxnCompare },
+  "cmp-sql-mongo": { label: "MySQL rows → MongoDB documents", C: SqlToMongo },
 };

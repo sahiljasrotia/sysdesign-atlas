@@ -31,7 +31,7 @@ function init(): MState {
   for (let i = 1; i <= ROWS; i++) old.set(i, 1);
   return {
     tick: 0,
-    log: [{ t: 0, text: `Old DB holds ${ROWS} rows and serves all traffic. Goal: move everything to the new DB with no failed requests and no lost data.`, kind: "ok" }],
+    log: [{ t: 0, text: `MySQL (old DB) holds ${ROWS} orders and serves all traffic; MongoDB (new DB) is empty. Goal: move everything to the new DB with no failed requests and no lost data.`, kind: "ok" }],
     sync: "cdc", old, neu: new Map(), snap: null, cursor: 0, backfillDoneAt: null, queue: [], rqueue: [],
     connectorUp: true, reverse: true, bug: false, seqSync: true,
     writesTo: "old", readPct: 0, shadow: false, pausing: null, cutMode: "drain", touchedAfterCut: new Set(),
@@ -318,7 +318,7 @@ const SCN: (Scenario & { setup: (s: MState) => void })[] = [
   },
   {
     id: "bug", tag: "gotcha", title: "Transformer bug caught by shadow reads",
-    watch: "The schema transformer writes wrong values for 1 in 7 rows (✗ in the grid). Shadow reads flag mismatches while users still get correct answers from the old DB.",
+    watch: "The rows → documents transformer writes wrong values for 1 in 7 orders (✗ in the grid), like a DECIMAL turned into a double or a DATETIME shifted by the time zone. Shadow reads flag mismatches while users still get correct answers from the old DB.",
     lesson: "Shadow reads and checksums catch mapping bugs before any user sees new-DB data. Don't move reads until mismatches are zero.",
     setup: (s) => { s.bug = true; at(s, 1, startBackfill); at(s, 32, shadowOn); at(s, 36, verify); at(s, 40, say("Mismatches found: keep reads on the old DB, fix the transformer, re-run the backfill for affected rows.", "warn")); },
   },
@@ -412,10 +412,10 @@ export function MigrationPlayground() {
   const syncLabel = s.sync === "cdc" ? (s.connectorUp ? `CDC · lag ${s.queue.length}` : "CDC · DOWN") : s.sync === "dual" ? "App dual-write" : "No sync";
   const stage = [
     { n: "App + router", v: `writes → ${s.pausing ? "PAUSED" : s.writesTo.toUpperCase()} · reads ${s.done ? 100 : s.readPct}% new`, hot: !!s.pausing },
-    { n: "Old DB", v: s.done ? "retired" : `${s.old.size} rows · load ${ld}%`, hot: ld > 100 },
+    { n: "MySQL (old)", v: s.done ? "retired" : `${s.old.size} rows · load ${ld}%`, hot: ld > 100 },
     { n: "Sync", v: syncLabel, hot: (s.sync === "cdc" && !s.connectorUp) || s.sync === "none" },
-    { n: "Transformer", v: s.bug ? "BUG: wrong values" : "schema mapping OK", hot: s.bug },
-    { n: "New DB", v: `${s.neu.size} rows`, hot: false },
+    { n: "Transformer", v: s.bug ? "BUG: wrong values" : "rows → documents OK", hot: s.bug },
+    { n: "MongoDB (new)", v: `${s.neu.size} documents`, hot: false },
     { n: "Reverse sync", v: s.done ? "stopped" : s.reverse ? (s.writesTo === "new" ? `lag ${s.rqueue.length}` : "armed") : "OFF", hot: !s.reverse && s.writesTo === "new" },
   ];
   const ids = Array.from({ length: 50 }, (_, i) => 1 + i * 12);

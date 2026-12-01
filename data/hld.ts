@@ -565,17 +565,18 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
   },
   {
     slug: "zero-downtime-db-migration",
-    title: "Zero-Downtime Database Migration",
+    title: "Zero-Downtime Database Migration (e.g. MySQL → MongoDB)",
     level: "Staff+",
     minutes: 26,
     summary:
-      "Move a live system from an old database to a new one (same engine or a different one) with no failed requests and no lost data: snapshot + backfill, CDC sync, verification and shadow reads, gradual read cutover, a drained write cutover and a reversible rollback window.",
-    tags: ["migration", "cdc", "zero-downtime", "cutover", "backfill"],
+      "Move a live system from one database to another, including a different kind of database such as MySQL → MongoDB, with no failed requests and no lost data: data-model translation, snapshot + backfill, CDC sync, verification and shadow reads, gradual read cutover, a drained write cutover and a reversible rollback window.",
+    tags: ["migration", "cdc", "zero-downtime", "mysql", "mongodb", "cutover"],
     sections: [
       {
         h: "Requirements & what 'zero downtime' means",
         items: [
-          "Clarify **what moves**: same engine (Postgres 12 → 16, on-prem → RDS, one cluster → another) or a **different model** (MySQL → DynamoDB/Cassandra), which adds schema/data-model translation.",
+          "Running example: an orders system moving from **MySQL** to **MongoDB**. The same plan works for MySQL → DynamoDB, Oracle → Postgres or Postgres → Postgres; a different engine adds **data-model translation, query rewrites and type mapping** on top.",
+          "Clarify **why** you're moving (scale, flexible schema, cost, licence) because it decides the new data model, and **what moves**: all tables or one bounded area (e.g. orders first).",
           "Get the numbers: data size (e.g. **5 TB**), write rate (e.g. **20K writes/s**), read rate, and how many services touch the database directly.",
           "Agree on the definition: **no failed requests, no lost or duplicated writes, no wrong reads**. A pause of a few seconds where writes wait (not fail) is usually acceptable. Confirm it.",
           "Non-negotiables: every step must be **observable and reversible**, the migration must not slow production down, and there must be a rollback path even after cutover.",
@@ -584,7 +585,7 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
       {
         h: "Step 0: Prepare: one data-access layer + flags",
         items: [
-          "Route every query through a single **data-access layer** (repository/DAO or a proxy). Direct SQL from five services makes a controlled cutover impossible.",
+          "Route every query through a single **data-access layer**. For a different engine that means a repository interface (`OrderRepository.get/save/list`) with **two implementations**, `MySqlOrderRepository` and `MongoOrderRepository`, so switching is a flag, not a rewrite. Direct SQL from five services makes a controlled cutover impossible.",
           "Put **feature flags** in that layer: write target (old/new), read percentage to new, shadow-read on/off, and a kill switch. Flags change in seconds without a deploy.",
           "Provision the new database, create the schema (or the new data model), and set up dashboards: replication lag, error rate, p99 latency on both sides.",
           "**Freeze schema changes (DDL)** on the old database for the duration, or make the pipeline understand both versions.",
@@ -596,7 +597,8 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
           "Take a **consistent snapshot** and record its **log position** (Postgres LSN / MySQL binlog GTID). Everything before that point comes from the snapshot, everything after from the change stream.",
           "**Backfill** the snapshot into the new DB in chunks (by primary-key range), **throttled** so production latency doesn't move. Use insert-if-absent so the copy never overwrites newer data. Run it from a replica if you can.",
           "Start **CDC** (Debezium / DMS / Datastream) from the recorded position: it reads the old DB's WAL/binlog and publishes every insert, update and **delete** to Kafka, keyed by primary key so each row's changes stay in order.",
-          "A **transformer** maps old schema → new schema and applies changes as **idempotent upserts** (replaying a change twice is harmless).",
+          "A **transformer** turns row events into new-database writes as **idempotent upserts** (replaying a change twice is harmless). For MySQL → MongoDB, an `order_items` row event becomes an update to the **parent order document**.",
+          "Key the change stream by the **aggregate id** (order id) for every table that feeds a document, not by each table's own primary key; otherwise an order's row and its item rows can apply out of order.",
           "**Catch-up math**: changes queue while the backfill runs; CDC must apply faster than the write rate or it never catches up. 5 TB at 200 MB/s ≈ 7 h of backfill; at 20K writes/s that's ~500M queued changes to replay.",
           "**Why not app dual-writes?** Writing old then new from the app has no shared transaction: a crash or timeout between the two leaves them different, concurrent writes can land in different orders, and deletes racing the backfill can bring rows back. CDC follows the database's own commit order.",
         ],
@@ -636,17 +638,30 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
         items: [
           "Immediately start **reverse CDC (new → old)** so the old DB stays current. Rollback is then the same drained flip in the other direction.",
           "Without reverse sync, rolling back loses every write made since cutover, which means you effectively have no rollback.",
+          "Across engines, reverse sync needs a **reverse transformer** (documents → rows). If that's too costly, the app can write to both during the rollback window, with a reconciliation job comparing them.",
           "Keep the window open for **days to weeks** (through a month-end, a sale, a release cycle). Then stop reverse sync, remove the old code paths and flags, take a final backup and decommission.",
           "This is the classic **expand → migrate → contract** shape: add the new thing, move traffic, remove the old thing.",
         ],
       },
       {
-        h: "Same engine vs different engine",
+        h: "Different engine (MySQL → MongoDB): translate the data model",
         items: [
-          "**Same engine**: native replication often does most of the work: a logical replica (Postgres logical replication, MySQL replica) acts as the CDC + backfill; cutover is promoting it. Version upgrades can use this to avoid in-place upgrades.",
-          "**Different engine / data model** (SQL → NoSQL): design the new model from access patterns first; the transformer denormalizes (joins become nested items), and multi-row transactions become single-item writes or need new invariants.",
-          "Cross-engine type mismatches bite: timestamps and time zones, decimal precision, collation/case sensitivity, NULL vs missing attribute, max item sizes.",
-          "Managed tools (AWS DMS, Google Datastream, Debezium + Kafka Connect) handle snapshot + CDC; you still own verification, cutover and rollback.",
+          "Design the MongoDB model from **access patterns**, not by copying tables one-to-one: data read together is stored together. `orders` + `order_items` → one order document with an embedded `items` array; `customers` stays its own collection, referenced by `customerId`.",
+          "**Embed** a child when it belongs to one parent, is read with it and stays bounded (order lines, addresses). **Reference** it when it's shared, large or unbounded (customers, product catalogue, comments on a viral post). A MongoDB document can be at most **16 MB**.",
+          "Building documents from row events: apply partial updates (`$push` / `$pull` / `$set` on the parent), or re-read the whole order from MySQL and replace the document. Rebuilding is simpler and self-healing but costs a MySQL read per change.",
+          "**Orphans**: an `order_items` event can arrive before its `orders` row (backfill order, retries). Upsert a placeholder parent, or buffer the child until the parent exists.",
+          "Same engine instead (MySQL 5.7 → 8, on-prem → RDS)? Native replication does most of the work: replicate, verify, promote the replica. No translation needed.",
+        ],
+      },
+      {
+        h: "Different engine: queries, transactions, types and IDs",
+        items: [
+          "**Queries**: every JOIN becomes either one embedded read (`findOne`) or a `$lookup`; GROUP BY reports move to the aggregation pipeline or to an analytics store. Build indexes from the queries you really run (the slow-query log and APM traces are a good inventory).",
+          "**Transactions**: a MySQL transaction across `orders` and `order_items` becomes a single-document update once items are embedded, atomic for free. MongoDB has multi-document transactions, but they're slower; use them sparingly.",
+          "**Types**: DECIMAL → Decimal128 or integer cents (never double); DATETIME has no time zone, so convert from the server's zone to UTC; ENUM → validated string; TINYINT(1) → boolean; decide how NULL vs a missing field is handled.",
+          "**IDs**: MongoDB has no AUTO_INCREMENT. Keep numeric ids as `_id` (with your own generator for new rows), or switch to ObjectId and keep `legacyId` with a unique index so old URLs and CDC events still match.",
+          "**Constraints**: foreign keys, UNIQUE and CHECK aren't enforced the same way. Use unique indexes and JSON-schema validation, and move the rest into application code.",
+          "**Verification** compares meaning, not bytes: per-order totals, item counts and orders per day on both sides.",
         ],
       },
       {
@@ -668,6 +683,8 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
       ["Native replication + promote", "Same engine (version upgrade, new cluster)", "Limited transformation; still need a drained switchover"],
       ["Pause & drain cutover", "Most migrations: simple, provably no lost writes", "A few seconds of held writes; needs a timeout and abort"],
       ["Per-tenant / per-shard cutover", "Strict no-pause requirement or huge blast radius", "Router must know who has moved; longer migration overall"],
+      ["Embed children in the parent document", "Data read together and bounded in size (order lines)", "Child-table events become parent updates; 16 MB document limit"],
+      ["Reference (one collection per table)", "Shared or unbounded data; quickest 1:1 migration", "Reads need $lookup or extra queries"],
       ["Big-bang with maintenance window", "Small internal systems where an hour offline is fine", "Downtime, and a risky one-shot switch with weak rollback"],
     ],
     questions: [
@@ -676,6 +693,9 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
       "Your CDC lag is 2 minutes and won't go down. What do you check, and can you cut over?",
       "How do you prove the two databases contain the same data while writes are still happening?",
       "After cutover, latency on the new DB doubles. How do you roll back without losing writes made since cutover?",
+      "Migrate an orders system from MySQL to MongoDB. Which tables do you embed and which do you reference, and why?",
+      "Order lines are embedded in the order document. Design the transformer that turns MySQL binlog events from `orders` and `order_items` into MongoDB updates.",
+      "A report runs a 4-table JOIN with GROUP BY in MySQL. How does it work after moving to MongoDB?",
       "Migrate from MySQL to DynamoDB. What changes compared with a same-engine migration?",
       "What happens to auto-increment IDs, sequences and foreign keys during the move?",
     ],
@@ -683,37 +703,50 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
       "Treats it as a program, not a script: phases with entry/exit criteria, owners, dashboards and a rehearsed rollback for each step.",
       "Designs the data-access layer and flags first, and pushes for CDC over dual writes, with reconciliation as a permanent safety net.",
       "Quantifies catch-up time (backfill duration × write rate vs CDC throughput) and the cutover pause, and gets the business to sign off on them.",
+      "For a cross-engine move, re-derives the data model from access patterns and keys the change stream by aggregate id so documents stay consistent.",
       "Plans the long tail: other services, scripts, caches, analytics jobs and backups that still point at the old database.",
     ],
     code: {
       lang: "ts",
-      src: `// Data-access layer: every query goes through here, controlled by flags.
-async function write(row: Row) {
-  if (flags.writesPaused) await waitUntil(() => !flags.writesPaused, { timeoutMs: 10_000 });
-  return flags.writeTarget === "new" ? newDb.upsert(row) : oldDb.upsert(row);
+      src: `// 1) One interface, two implementations. A flag decides which one serves traffic.
+interface OrderRepository { get(id: number): Promise<Order>; save(o: Order): Promise<void> }
+class MySqlOrderRepository implements OrderRepository { /* SELECT ... JOIN order_items ... */ }
+class MongoOrderRepository implements OrderRepository {
+  get(id: number) { return db.orders.findOne({ _id: id }); }   // items are embedded
+  /* save(): one updateOne on the order document */
 }
 
-async function read(id: string, userId: string) {
-  const useNew = hash(userId) % 100 < flags.readPctNew && !recentlyWrote(userId);
-  const primary = useNew ? newDb : oldDb;
-  const result = await primary.get(id);
-  if (flags.shadowReads) {
-    const other = useNew ? oldDb : newDb;
-    void other.get(id).then((r) => { if (!equal(r, result)) metrics.mismatch(id); });
+// 2) Transformer: MySQL binlog events (Debezium) → MongoDB document updates.
+//    Kafka key = order id for BOTH tables, so one order's changes stay in order.
+async function apply(ev: DebeziumEvent) {
+  const row = ev.after ?? ev.before;
+  if (ev.source.table === "orders") {
+    if (ev.op === "d") return db.orders.deleteOne({ _id: row.id });
+    return db.orders.updateOne({ _id: row.id }, { $set: {
+      customerId: row.customer_id, status: row.status,
+      total: Decimal128.fromString(row.total),            // never a double
+      createdAt: istToUtc(row.created_at),                // DATETIME has no zone
+    } }, { upsert: true });
   }
-  return result;
+  if (ev.source.table === "order_items") {
+    const item = { legacyItemId: row.id, sku: row.sku, qty: row.qty, price: Decimal128.fromString(row.price) };
+    // Replace this item inside the parent's array in ONE atomic, idempotent update.
+    return db.orders.updateOne({ _id: row.order_id }, [{ $set: { items: { $concatArrays: [
+      { $filter: { input: { $ifNull: ["$items", []] }, cond: { $ne: ["$$this.legacyItemId", row.id] } } },
+      ev.op === "d" ? [] : [item],
+    ] } } }], { upsert: true });                           // upsert handles orphans
+  }
 }
 
-// Cutover: pause, drain CDC lag to zero, flip, release. Abort on timeout.
+// 3) Cutover: pause writes, drain CDC lag to 0, flip, resume. Abort on timeout.
 async function cutover() {
   flags.writesPaused = true;
   try {
     await waitUntil(() => cdc.lag() === 0, { timeoutMs: 10_000 });
-    await newDb.setSequence("orders_id_seq", (await oldDb.maxId("orders")) + 1_000);
-    flags.writeTarget = "new";
-    await reverseCdc.start();          // keeps the old DB current for rollback
+    flags.orderRepo = "mongo";            // reads were already moved gradually
+    await reverseSync.start();            // documents → rows, keeps MySQL ready for rollback
   } finally {
-    flags.writesPaused = false;        // on timeout, writes resume on the old DB
+    flags.writesPaused = false;           // on timeout, writes resume on MySQL
   }
 }`,
     },

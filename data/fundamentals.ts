@@ -234,6 +234,16 @@ export const fundamentals: Topic[] = [
         ],
       },
       {
+        h: "L4 vs L7: what each balancer can see",
+        items: [
+          "An **L4** balancer works with TCP/UDP connections. It sees only IP addresses and ports, picks a server **once per connection** (usually by hashing source/destination IP and port) and forwards packets. It never reads the HTTP request.",
+          "An **L7** balancer ends the connection and the TLS session, parses every HTTP request and decides **per request** using the path, host, headers or cookies: `/api/*` to the API pool, `/images/*` to static servers, `X-Tenant: gold` to a dedicated pool.",
+          "L4 is faster (microseconds), cheaper and protocol-agnostic: databases, MQTT, game traffic over UDP. L7 adds roughly a millisecond but gives retries, rewrites, auth, a WAF, caching and canaries by header or cookie.",
+          "With **HTTP/2 and gRPC**, many requests share one connection. An L4 balancer pins all of them to one server; an L7 proxy balances each call.",
+          "Typical setup: **L4 at the edge** (static IPs, absorbs connection floods) in front of an **L7 fleet** (Envoy / ALB) that does the smart routing.",
+        ],
+      },
+      {
         h: "Resilience patterns",
         items: [
           "Timeouts everywhere; **retries with exponential backoff + jitter**; retry budgets to avoid amplification.",
@@ -242,7 +252,13 @@ export const fundamentals: Topic[] = [
         ],
       },
     ],
-    questions: ["Why does round-robin perform poorly with gRPC?", "How do retries cause a metastable failure and how do you prevent it?"],
+    tradeoffs: [
+      ["L4 (AWS NLB, Maglev, IPVS)", "Any TCP/UDP protocol, huge connection counts, static IPs, lowest latency", "No routing by path/header, no retries or TLS-aware features, per-connection balancing"],
+      ["L7 (AWS ALB, Envoy, NGINX)", "HTTP APIs and websites: path/host routing, TLS, retries, WAF, canaries", "More CPU and latency per request; only for protocols it understands"],
+      ["Client-side / mesh balancing", "Service-to-service gRPC at scale", "Logic in every client or sidecar; needs service discovery"],
+      ["DNS / GSLB", "Choosing a region or data centre", "Slow to react (DNS caching); coarse-grained"],
+    ],
+    questions: ["What can an L7 load balancer do that an L4 one cannot, and what does it cost?", "Why does round-robin perform poorly with gRPC?", "How do retries cause a metastable failure and how do you prevent it?"],
   },
   {
     slug: "databases-storage",

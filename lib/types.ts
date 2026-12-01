@@ -38,6 +38,8 @@ export interface VizSpec {
   groups?: string[];
   /** Section indexes where the lesson's simulator illustrates the step better than the diagram */
   simFor?: number[];
+  /** Section indexes where the lesson's comparison visual fits best */
+  compareFor?: number[];
 }
 
 /** Long-form static explainer shown below each lesson. Strings support **bold** and `code`. */

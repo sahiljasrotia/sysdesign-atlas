@@ -26,10 +26,12 @@ interface Props {
   next?: { href: string; title: string };
   viz?: VizSpec;
   widget?: string;
+  /** Side-by-side comparison visual (WIDGETS id) */
+  compare?: string;
   hasGuide?: boolean;
 }
 
-type Tab = "arch" | "sim" | "code" | "map";
+type Tab = "arch" | "sim" | "cmp" | "code" | "map";
 
 function buildSteps(t: Topic): Step[] {
   const s: Step[] = [{ kind: "intro", label: "Overview", tag: "Overview" }];
@@ -40,11 +42,13 @@ function buildSteps(t: Topic): Step[] {
   return s;
 }
 
-export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, prev, next, viz, widget, hasGuide }: Props) {
+export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, prev, next, viz, widget, compare, hasGuide }: Props) {
   const W = widget ? WIDGETS[widget] : undefined;
+  const C = compare ? WIDGETS[compare] : undefined;
   const tabs: { id: Tab; label: string }[] = [
     ...(viz ? [{ id: "arch" as Tab, label: "🗺 Architecture" }] : []),
     ...(W ? [{ id: "sim" as Tab, label: `🎛 ${W.label}` }] : []),
+    ...(C ? [{ id: "cmp" as Tab, label: `⚖ ${C.label}` }] : []),
     ...(topic.code ? [{ id: "code" as Tab, label: `</> Code` }] : []),
     { id: "map" as Tab, label: "☰ Lesson map" },
   ];
@@ -85,11 +89,13 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
 
   // Switch between diagram and simulator to match the current step, when the lesson says which fits better
   useEffect(() => {
-    if (!viz?.simFor || !W) return;
+    if (!viz || (!viz.simFor && !viz.compareFor)) return;
     const s = steps[i];
     if (s.kind !== "section") return;
-    setTab(viz.simFor.includes(s.si) ? "sim" : "arch");
-  }, [i, viz, W, steps]);
+    if (C && viz.compareFor?.includes(s.si)) setTab("cmp");
+    else if (W && viz.simFor?.includes(s.si)) setTab("sim");
+    else setTab("arch");
+  }, [i, viz, W, C, steps]);
   const isLast = i === steps.length - 1;
 
   return (
@@ -129,6 +135,10 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
           ) : tab === "sim" && W ? (
             <VisualBoundary resetKey="sim">
               <W.C />
+            </VisualBoundary>
+          ) : tab === "cmp" && C ? (
+            <VisualBoundary resetKey="cmp">
+              <C.C />
             </VisualBoundary>
           ) : tab === "code" && topic.code ? (
             <>

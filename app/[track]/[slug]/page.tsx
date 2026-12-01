@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { tracks, getTopic, topicKey } from "@/data/tracks";
 import { Lesson } from "@/components/Lesson";
-import { visuals, widgets } from "@/data/visuals";
+import { visuals, widgets, compares } from "@/data/visuals";
 import { guides } from "@/data/guides";
 import { GuideArticle } from "@/components/GuideArticle";
 
@@ -43,6 +43,7 @@ export default async function TopicPage({ params }: P) {
         next={next ? { href: `/${track.id}/${next.slug}`, title: next.title } : undefined}
         viz={visuals[topicKey(track.id, topic.slug)]}
         widget={widgets[topicKey(track.id, topic.slug)]}
+        compare={compares[topicKey(track.id, topic.slug)]}
         hasGuide={!!guide}
       />
       {guide && <GuideArticle guide={guide} title={topic.title} />}

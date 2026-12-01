@@ -903,7 +903,8 @@ export const hldGuides: Record<string, Guide> = {
 
   "hld/zero-downtime-db-migration": {
     intro: [
-      "Sooner or later every long-lived system has to move its data: to a new database version, a bigger cluster, a managed cloud service, or a completely different database (MySQL to DynamoDB, Mongo to Postgres). Doing it with **zero downtime** means users keep reading and writing the whole time, nothing is lost, and nobody sees wrong data.",
+      "Sooner or later every long-lived system has to move its data: to a new database version, a bigger cluster, a managed cloud service, or a completely different database such as **MySQL → MongoDB**. Doing it with **zero downtime** means users keep reading and writing the whole time, nothing is lost, and nobody sees wrong data.",
+      "Moving to a **different kind** of database is the hardest version. Tables and joins don't map one-to-one onto documents, so you redesign the data model from how the app reads data (an order and its lines become one document), translate every row change into a document update, rewrite queries, and convert types such as DECIMAL and DATETIME carefully.",
       "The safe approach is never a single big switch. You **copy** the existing data, **keep the copy in sync** with every new change, **prove** the copy matches, then move **reads** and finally **writes** over gradually, keeping a way back at every step. Each step is controlled by flags, so going back takes seconds.",
     ],
     analogy:
@@ -918,9 +919,10 @@ export const hldGuides: Record<string, Guide> = {
       "**Rollback window:** run reverse CDC (new → old) for days or weeks so rolling back loses nothing, then decommission the old database.",
     ],
     example: {
-      title: "a 5 TB orders database at 20K writes/s",
+      title: "moving 5 TB of orders from MySQL to MongoDB at 20K writes/s",
       lines: [
-        "Backfill at 200 MB/s ≈ **7 hours**. During that time ~**500M** changes queue up in Kafka.",
+        "Model: `orders` + `order_items` → one order document with an embedded `items` array; `customers` → its own collection. An `INSERT INTO order_items` from the binlog becomes a `$push` (or array replace) on order 1001's document.",
+        "Backfill at 200 MB/s ≈ **7 hours**. During that time ~**500M** changes queue up in Kafka, keyed by order id.",
         "CDC applies 60K changes/s while 20K/s keep arriving, so it gains 40K/s: the backlog clears in ~**3.5 hours**, after which lag stays around 200 ms.",
         "Cutover: writes are held for **~2 seconds** while the last few thousand changes drain. No request fails, no write is lost.",
         "If the new DB misbehaves next week, reverse CDC has kept the old DB current, so rollback is the same 2-second flip in reverse.",
@@ -934,8 +936,12 @@ export const hldGuides: Record<string, Guide> = {
       ["Cutover", "The moment the source of truth for writes moves from the old database to the new one."],
       ["Reverse replication", "Syncing new → old after cutover so a rollback doesn't lose data."],
       ["Expand / migrate / contract", "Add the new thing, move traffic to it, then remove the old thing."],
+      ["Embedding vs referencing", "In a document database, storing related data inside the parent document vs in its own collection linked by id."],
+      ["Aggregate", "A group of data that is read and changed together, such as an order with its lines; usually becomes one document."],
     ],
     mistakes: [
+      "Copying every MySQL table into its own MongoDB collection and then rebuilding joins with `$lookup` everywhere.",
+      "Storing money as doubles or copying DATETIME values without converting time zones.",
       "Using app-level dual writes with no reconciliation: partial failures and races make the databases drift silently.",
       "Flipping writes while CDC still has changes in flight, so old changes overwrite newer writes.",
       "Forgetting deletes, ID sequences, triggers, cron jobs and caches that also touch the old database.",
