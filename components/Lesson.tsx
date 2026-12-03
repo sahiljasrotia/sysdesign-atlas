@@ -204,7 +204,7 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
               <ol className="stepper-dots">
                 {steps.map((s, k) => (
                   <li key={k} className={k === i ? "is-active" : k < i ? "is-past" : ""}>
-                    <button onClick={() => go(k)}>
+                    <button onClick={() => go(k)} title={s.label}>
                       <span className="dot">{k + 1}</span>
                       <span className="dot-label">{s.label}</span>
                     </button>
