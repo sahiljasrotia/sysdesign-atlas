@@ -20,7 +20,8 @@ import { GeoPlayground } from "../playground/Geo";
 import { RealtimeSim } from "./patterns";
 import { LiveStreamPlayground } from "../playground/LiveStream";
 import { MigrationPlayground } from "../playground/Migration";
-import { LbLayers, CacheCompare, StorageCompare, QueueLogCompare, ApiCompare, FanoutCompare, TxnCompare } from "./compare";
+import { LbLayers, CacheCompare, StorageCompare, QueueLogCompare, ApiCompare, FanoutCompare, TxnCompare, IdGenCompare } from "./compare";
+import { IdGenPlayground } from "../playground/IdGen";
 import { SqlToMongo } from "./sqlToMongo";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
@@ -69,4 +70,6 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "cmp-fanout": { label: "Push vs pull feeds", C: FanoutCompare },
   "cmp-txn": { label: "2PC vs saga", C: TxnCompare },
   "cmp-sql-mongo": { label: "MySQL rows → MongoDB documents", C: SqlToMongo },
+  "idgen-pg": { label: "ID allocation playground", C: IdGenPlayground },
+  "cmp-idgen": { label: "ID generation compared", C: IdGenCompare },
 };

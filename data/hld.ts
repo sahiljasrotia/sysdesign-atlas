@@ -3,32 +3,204 @@ import { Topic } from "@/lib/types";
 export const hld: Topic[] = [
   {
     slug: "url-shortener",
-    title: "URL Shortener",
+    title: "URL Shortener (ID generation across regions)",
     level: "Core",
-    minutes: 15,
-    summary: "Classic warm-up: ID generation, read-heavy caching, redirects, analytics pipeline and abuse prevention.",
-    tags: ["id-generation", "cache", "read-heavy"],
-    diagram: `Client ──► CDN/Edge ──► API (stateless) ──► Redis (code→url)
-                              │                  │ miss
-                              │                  ▼
-                              │            KV store (DynamoDB/Cassandra)
-                              └──► Kafka (click events) ──► Flink ──► ClickHouse`,
+    minutes: 35,
+    summary: "Short codes that never collide: counter ranges leased to every server, regional super-ranges, a keyed shuffle + base62, put-if-absent as a safety net, then a cache-first redirect path, analytics and abuse controls.",
+    tags: ["id-generation", "multi-region", "base62", "cache", "read-heavy"],
+    diagram: `Client ──► CDN / edge ──► Shortener API (each region) ──► Redis (code → url)
+                                   │  holds an ID block in memory     │ miss
+                                   │                                  ▼
+                       Regional ID allocator ◄── super-ranges ── Global coordinator (etcd / one DB row)
+                                   │
+                                   └─► Global KV (code → url, put-if-absent, replicated to every region)
+                                   └─► Kafka (clicks) ─► Flink ─► ClickHouse`,
     sections: [
-      { h: "Requirements & numbers", items: ["100M new URLs/month (~40 writes/s), 100:1 read ratio (~4K reads/s, peaks 20K).", "5 years × 1.2B × 500 B ≈ **3 TB**. 7-char base62 = 3.5 trillion codes."] },
       {
-        h: "Key design decisions",
+        h: "Requirements & numbers",
         items: [
-          "**ID generation**: counter ranges handed out by a coordinator (each node gets a block of 10K IDs) → base62. Or Snowflake ID. Avoid hash+collision checks at scale.",
-          "Non-guessable codes: encrypt/shuffle counter (e.g. Feistel) so codes aren't sequential.",
-          "**301 vs 302**: 301 is cached by browsers (less load, lost analytics); 302 for tracking.",
-          "Cache hot codes in Redis + CDN edge redirect; KV store keyed by code.",
-          "Click analytics async via Kafka; never on the redirect critical path.",
-          "Abuse: malware URL scanning, rate limits per user, custom alias reservation.",
+          "Functional: create a short link for a long URL (optionally a **custom alias** and an **expiry**), redirect `GET /{code}` to the long URL, show click stats to the owner.",
+          "Non-functional: redirects in **< 20 ms** at the edge, 99.99% available for redirects, codes **never collide**, codes not guessable, served from several regions (US, EU, AP).",
+          "Writes: 100M links/month ≈ **40 creates/s** (peaks ~400/s). Reads at 100:1 ≈ **4,000 redirects/s**, peaks ~40,000/s on viral links.",
+          "Storage: 1.2B links/year × 5 years × ~500 B ≈ **3 TB**. Small, so the hard part isn't storage; it's unique codes across many servers and regions, plus a fast read path.",
+          "Code length: base62 gives 62⁶ ≈ 57 billion and 62⁷ ≈ **3.5 trillion** codes. 6 billion links would fit in 6 chars, but 7 leaves room for gaps, wasted ranges and decades of growth.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`POST /links {longUrl, alias?, expiresAt?}` → `201 {code, shortUrl}`; `GET /{code}` → `302 Location: longUrl`; `GET /links/{code}/stats` for the owner; `DELETE /links/{code}`.",
+          "Table `links`: **code (partition key)**, longUrl, ownerId, createdAt, expiresAt, status (active / disabled). Every redirect is a single-key lookup, so a key-value store (DynamoDB, Cassandra) or a sharded SQL table fits.",
+          "Secondary table `links_by_owner (ownerId, createdAt) → code` for \"my links\" pages; written asynchronously.",
+          "Optional `url_hash → code` index if the product wants the same long URL to return the same short link (per user, not global, or one user's stats leak into another's).",
+        ],
+      },
+      {
+        h: "From a number to a short code",
+        items: [
+          "Generate a unique **64-bit integer** first, then turn it into text. Uniqueness lives in the number; the code is just a reversible encoding of it.",
+          "**Base62** (`0-9a-zA-Z`) writes the number in 62 symbols: ID 125 → `21`, ID 3,521,614,606,207 → `ZZZZZZZ`. Pad on the left to a fixed 7 characters.",
+          "Plain counters give sequential codes (`000001a`, `000001b`, …) that anyone can enumerate. Run the ID through a **keyed permutation** first: a small Feistel network or format-preserving encryption (FF1/FF3) over [0, 62⁷). A permutation is 1-to-1, so different IDs can never produce the same code.",
+          "Don't use a hash for this step: a hash is many-to-one and brings collisions back. Simple tricks like `id × prime mod 62⁷` are 1-to-1 too, but two known codes reveal the pattern; a keyed cipher doesn't.",
+          "Because the permutation is reversible, the service can **decode** a code back to its ID, which tells you which range (and region) created it. That's useful for routing and debugging.",
+        ],
+      },
+      {
+        h: "ID generation options compared",
+        items: [
+          "**Hash + truncate** (MD5/SHA of the URL, keep 43 bits): no coordination and dedupe for free, but truncated hashes collide. At 6B links in a 3.5T space you'd expect ~**5 million** clashes, so every insert needs a check-and-retry.",
+          "**Random code + check**: simple and unguessable; retries grow as the space fills (at 10% full, 1 in 10 draws is wasted). Still needs a uniqueness check on every insert.",
+          "**Counter ranges** (the default answer): a central counter hands out blocks of IDs; servers use them from memory. Collision-free by construction, shortest codes, one allocator call per ~10,000 links.",
+          "**Snowflake**: timestamp + region + worker + sequence in 64 bits. No allocator on the write path, time-ordered, but the result is ~11 base62 chars (too long for a shortener unless you shrink the bits) and it depends on clocks.",
+          "**Pre-generated keys (KGS)**: a job fills a table with random unused codes; servers grab batches and mark them used. Works well, but it's really counter ranges with an extra table to manage.",
+        ],
+      },
+      {
+        h: "Counter ranges: how each server gets and uses IDs",
+        items: [
+          "The **allocator** is a single row (`id_ranges.next_id`) in a strongly consistent store, or a key in etcd/ZooKeeper. Leasing a block is one atomic statement: `UPDATE id_ranges SET next_id = next_id + 10000 RETURNING next_id - 10000`. The new high-water mark is saved **before** the block is returned.",
+          "On startup each API server leases a block, e.g. [1,280,000, 1,290,000), and keeps `next` and `end` in memory. Creating a link is `id = next++` (an `AtomicLong` in Java): no network call, no lock shared with other servers.",
+          "When **80% of the block is used**, a background task leases the next block, so the request path never waits on the allocator. If the allocator is slow or down, the server keeps running on what it has.",
+          "Block size: 40 creates/s across 20 servers = 2/s each, so a 10,000 block lasts ~80 minutes and the allocator sees one call every ~4 minutes in total. Make a block last far longer than an allocator outage you want to survive.",
+          "A server that crashes loses the rest of its block. **Never recover or return it**: those IDs become a gap. 1,000 crashes × 10,000 IDs = 10M codes, 0.0003% of the space. Gaps are free; duplicates are not.",
+        ],
+      },
+      {
+        h: "Multi-region: how IDs reach regional servers",
+        items: [
+          "Don't put one allocator on the cross-ocean write path. Use two levels: a **global coordinator** hands each region a **super-range** (e.g. 100M IDs); each region runs its own **regional allocator** that cuts it into 10K blocks for its local servers.",
+          "Example: US owns [0, 100M), EU [100M, 200M), AP [200M, 300M). The next super-range goes to whichever region asks next. A table `range_owners(start, end, region)` records who owns what.",
+          "The regional allocator asks for a new super-range in the background at ~70% used. At 15 creates/s a region burns 100M IDs in ~77 days, so it can be cut off from the coordinator for **weeks** and still create links.",
+          "No coordination at all: **static partitioning**. Give each region a fixed slice by reserving bits (`id = counter × 8 + regionId`) or a first-character prefix per region. Simple, but the number of regions is fixed up front and a busy region can't borrow a quiet one's space.",
+          "Reads work everywhere because the `links` table is **globally replicated** (DynamoDB global tables, Cassandra multi-DC). A link created in EU reaches US in ~1 s. If a US reader asks for it sooner, decode the code → ID → owning region from `range_owners`, and read from that region on a miss instead of returning 404.",
+        ],
+      },
+      {
+        h: "Avoiding collisions: the full checklist",
+        items: [
+          "**Disjoint ranges**: no two servers or regions ever hold the same ID. That depends on the allocator saving its high-water mark before granting; after a **restore from backup**, jump it forward by a safety margin (one extra super-range) because the backup is older than what was handed out.",
+          "**Bijective encoding**: the shuffle is a permutation and base62 is exact, so distinct IDs give distinct codes. Never change the shuffle key on live data, or old and new codes can meet; version it instead (for example a leading version character).",
+          "**Put-if-absent on every insert** (`attribute_not_exists(code)` in DynamoDB, `INSERT … ON CONFLICT DO NOTHING`, Cassandra LWT): costs almost nothing and turns any bug into a retry instead of silently overwriting someone's link. Alert if a generated code ever conflicts; it should be zero.",
+          "**Custom aliases share the namespace**: a user may grab a code the counter will produce later. Put-if-absent makes the generator skip to the next ID. Or keep aliases in a different shape (8+ chars or must contain `-`) so they can never equal a generated code.",
+          "**Aliases across regions**: two users in different regions claiming `sale` at once can both succeed locally on an async-replicated table (last writer wins). Send alias claims to one **home region** (or a strongly consistent store) so only one wins.",
+          "**Never reuse** expired or deleted codes: old tweets, QR codes and browser caches (301s) still point at them. Mark them deleted instead.",
+          "If you use Snowflake: **lease worker IDs** (ephemeral nodes in ZooKeeper/etcd) instead of hard-coding them, and refuse to issue IDs while the clock is behind the last timestamp used.",
+        ],
+      },
+      {
+        h: "Redirect path: make reads cheap",
+        items: [
+          "Order of lookups: CDN/edge → regional Redis (code → url) → KV store. Codes are immutable, so cache entries rarely need invalidation (only on delete / disable).",
+          "**302 vs 301**: 301 is cached by browsers forever, so you stop seeing clicks and can't disable a bad link for repeat visitors. Most shorteners return **302** (or 301 with a short `Cache-Control: max-age`) and let the CDN cache it for a few minutes.",
+          "**Negative caching**: remember unknown codes for a short time so scanners can't hammer the database. Keep it short (seconds) because a brand-new link may not have replicated yet.",
+          "Hot links (a celebrity shares one) are served almost entirely from the CDN; a Redis hot key is spread with a local in-process cache on the API servers.",
+          "Expiry: check `expiresAt` on read and return 410 Gone; a TTL on the KV item cleans up later.",
+        ],
+      },
+      {
+        h: "Analytics & abuse",
+        items: [
+          "Each redirect emits a click event (code, time, country, referrer, device) to Kafka **after** responding. Flink aggregates per code per minute; ClickHouse serves the owner's dashboard.",
+          "New links go through a malware/phishing check (Safe Browsing-style lists) before or right after creation; flagged codes are set to `disabled` and purged from the CDN.",
+          "Rate-limit creates per user/API key/IP; require sign-in for custom aliases; reserve brand words and offensive aliases.",
+          "Generated codes can spell rude words by chance. Skip IDs whose code matches a blocklist; it only creates a gap.",
+        ],
+      },
+      {
+        h: "Edge cases worth mentioning",
+        items: [
+          "Allocator down for hours: servers run on their current + prefetched block; regions on their super-range. Size both for the outage you want to survive.",
+          "Clock-free: counter ranges don't depend on time, so NTP jumps can't create duplicates (unlike Snowflake).",
+          "Sequential keys and hot partitions: without the shuffle, new codes land next to each other and a range-partitioned store (HBase, Bigtable) sends every write to one node. Shuffled codes spread evenly.",
+          "Running out: 7 chars → 8 chars is a non-event because codes are opaque strings; keep the column wide enough.",
+          "Same long URL twice: return the existing code only within one user's links, otherwise you merge two people's analytics.",
+          "Deleting a link: mark it disabled, purge the CDN/Redis, keep the row so the code is never handed out again.",
         ],
       },
     ],
-    questions: ["How do you support custom aliases and expiry?", "How do you avoid ID collisions across regions?"],
-    staff: ["Discusses multi-region read path with edge KV and a single-writer ID allocator per region."],
+    code: {
+      lang: "ts",
+      src: `// 1) Global coordinator: lease a super-range to a region. The new high-water mark is
+//    saved in the same atomic statement that returns the range, so a crash can't re-issue it.
+//    UPDATE id_ranges SET next_id = next_id + $size WHERE name = 'links' RETURNING next_id - $size AS start
+async function leaseSuperRange(region: string, size = 100_000_000) {
+  const { start } = await db.one(LEASE_SQL, { size });
+  await db.insert("range_owners", { start, end: start + size, region }); // decode code → region
+  return { start, end: start + size };
+}
+
+// 2) API server: IDs come from an in-memory block; the next block is fetched at 80% used.
+class IdBlock {
+  private next = 0; private end = 0; private spare?: Range; private fetching = false;
+  constructor(private regional: RegionalAllocator, private size = 10_000) {}
+  async init() { ({ start: this.next, end: this.end } = await this.regional.lease(this.size)); }
+  take(): number {
+    if (this.next >= this.end) {
+      if (!this.spare) throw new ServiceUnavailable("no IDs left; allocator unreachable");
+      ({ start: this.next, end: this.end } = this.spare); this.spare = undefined;
+    }
+    if (!this.spare && !this.fetching && this.end - this.next < this.size * 0.2) void this.prefetch();
+    return this.next++;                    // one event loop here; AtomicLong in Java/Go
+  }
+  private async prefetch() {
+    this.fetching = true;
+    try { this.spare = await this.regional.lease(this.size); } finally { this.fetching = false; }
+  }
+}
+
+// 3) ID → code: keyed permutation of [0, 62^7), then base62. 1-to-1, so no collisions.
+const N = 62 ** 7;                                // 3,521,614,606,208
+function toCode(id: number): string {
+  let x = id;
+  do { x = feistel(x, SHUFFLE_KEY_V1); } while (x >= N); // cycle-walk back into range
+  return base62(x).padStart(7, "0");
+}
+
+// 4) Insert with a safety net: never overwrite an existing code (alias, bug, bad restore).
+async function createLink(longUrl: string, ownerId: string) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = toCode(ids.take());
+    if (isBlocked(code)) continue;                // skip rude words: just a gap
+    try {
+      await ddb.put({ TableName: "links", Item: { code, longUrl, ownerId, createdAt: Date.now() },
+                      ConditionExpression: "attribute_not_exists(code)" });
+      return code;
+    } catch (e) {
+      if (!isConditionalCheckFailed(e)) throw e;
+      metrics.increment("generated_code_conflict"); // should stay 0: alert on it
+    }
+  }
+  throw new Error("could not allocate a code");
+}`,
+    },
+    tradeoffs: [
+      ["Counter ranges + shuffle + base62", "Default for a shortener: shortest codes, billions of links, many regions", "Needs an allocator; crashed servers leave gaps"],
+      ["Regional super-ranges", "Several active regions; must survive inter-region partitions", "Two-level allocation; range ownership table to maintain"],
+      ["Static region bits / prefix", "Fixed, small set of regions; want zero coordination", "Max regions fixed up front; uneven use of the space"],
+      ["Snowflake IDs", "Internal IDs that should be time-ordered, no central service", "~11 chars as base62; needs clock guard and leased worker ids"],
+      ["Hash + truncate", "Same URL must always map to the same code", "Collisions grow with size; check + retry on every insert"],
+      ["Random code + check", "Small systems; unguessable codes with no allocator", "Retries rise as the space fills; extra write condition"],
+      ["302 (or 301 with short max-age)", "Need accurate clicks and the ability to disable links", "More redirect traffic reaches your edge"],
+    ],
+    questions: [
+      "Walk through exactly how an API server in Frankfurt gets the ID for the next short link, and what happens if it crashes right after.",
+      "Your ID allocator lives in us-east-1 and that region goes down. Can EU and AP still create links? For how long?",
+      "How do you guarantee two regions never generate the same code, without any cross-region call per request?",
+      "Why not hash the long URL and take the first 7 characters? Estimate the collisions at 6 billion links.",
+      "How do you make codes non-guessable without risking collisions?",
+      "A user wants the custom alias `sale` while another user in a different region asks for the same one at the same moment. Who wins and how?",
+      "The allocator database is restored from a 2-hour-old backup. What breaks, and what do you do?",
+      "A link is created in EU and clicked in the US 300 ms later. How do you avoid a 404?",
+      "How do you support custom aliases and expiry?",
+      "301 or 302? What does each choice cost you?",
+    ],
+    staff: [
+      "Separates uniqueness (the integer ID) from presentation (permutation + base62) and argues why each step is 1-to-1.",
+      "Designs two-level allocation (global coordinator → regional allocator → server block) and sizes blocks and super-ranges from write rate × outage to survive.",
+      "Keeps put-if-absent as a safety net with an alert, so a bug becomes a retry and a page instead of a silently hijacked link.",
+      "Handles the operational edges: backup restore jumps the counter, shuffle keys are versioned, worker ids are leased, alias claims go to a single home region.",
+      "Uses range ownership to route reads of freshly created links to the creating region, avoiding replication-lag 404s.",
+    ],
   },
   {
     slug: "news-feed",

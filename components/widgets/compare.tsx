@@ -492,3 +492,59 @@ export const QueueLogCompare = () => <CompareView data={QUEUE_LOG} />;
 export const ApiCompare = () => <CompareView data={API_STYLES} />;
 export const FanoutCompare = () => <CompareView data={FANOUT} />;
 export const TxnCompare = () => <CompareView data={TXN} />;
+
+const IDGEN: CompareData = {
+  flowNames: ["Create a link", "Two regions create at once", "Generator crashes"],
+  options: [
+    {
+      name: "Hash + truncate", tag: "hash(url) → first 43 bits",
+      flows: {
+        "Create a link": [{ label: "MD5(longUrl), keep 43 bits, base62 → 7 chars", ms: 0.01 }, { label: "Conditional insert: is the code free?", ms: 3 }, { label: "Sometimes taken: add a salt, hash again, insert again", note: "+3 ms each time; ~1 in 600 inserts once you hold 6B links" }],
+        "Two regions create at once": [{ label: "US and EU hash two different URLs to the **same** code (rare)", ms: 0.01 }, { label: "Each region's conditional insert succeeds **locally**", ms: 3 }, { label: "Replication: last writer wins; one link now opens the other URL", bg: true, note: "needs a strongly consistent store or a home region per code" }],
+        "Generator crashes": [{ label: "No generator state to lose", ms: 0 }, { label: "Another server computes the same hash for the same URL", ms: 0.01 }],
+      },
+    },
+    {
+      name: "Random + check", tag: "7 random base62 chars",
+      flows: {
+        "Create a link": [{ label: "Draw 7 random chars", ms: 0.01 }, { label: "Conditional insert: is the code free?", ms: 3 }, { label: "Retry when taken; more often as the space fills", note: "+3 ms each time; at 10% full, 1 in 10 draws is wasted" }],
+        "Two regions create at once": [{ label: "Both draw the same code (very rare)", ms: 0.01 }, { label: "Both inserts succeed locally", ms: 3 }, { label: "Replication conflict: one link is lost", bg: true }],
+        "Generator crashes": [{ label: "No generator state to lose", ms: 0 }],
+      },
+    },
+    {
+      name: "Counter ranges", tag: "blocks of IDs + shuffle + base62",
+      flows: {
+        "Create a link": [{ label: "Take the next ID from the in-memory block", ms: 0.001, note: "no network call" }, { label: "Keyed shuffle + base62 → 7 chars", ms: 0.01 }, { label: "Insert (put-if-absent never fails in practice)", ms: 3 }, { label: "At 80% used: lease the next block", bg: true }],
+        "Two regions create at once": [{ label: "US takes an ID from its range [0, 100M)", ms: 0.001 }, { label: "EU takes one from [100M, 200M)", ms: 0.001 }, { label: "Ranges are disjoint, so codes can't match. No cross-region call", ms: 3 }],
+        "Generator crashes": [{ label: "Server dies with 4,000 unused IDs in memory", ms: 0 }, { label: "On restart it leases a **fresh** block", ms: 5 }, { label: "The 4,000 IDs are skipped forever: a gap, never a duplicate", ms: 0 }],
+      },
+    },
+    {
+      name: "Snowflake", tag: "time | region | worker | seq",
+      flows: {
+        "Create a link": [{ label: "Read the clock; combine ms + region + worker + sequence", ms: 0.001 }, { label: "64-bit ID → base62 = ~11 chars", ms: 0.01, note: "too long unless you shrink the epoch and bits" }, { label: "Insert", ms: 3 }],
+        "Two regions create at once": [{ label: "Same millisecond, different region bits", ms: 0.001 }, { label: "IDs differ, no coordination", ms: 3 }],
+        "Generator crashes": [{ label: "Restart must re-lease a worker id (ZooKeeper / etcd)", ms: 20 }, { label: "If its clock went backwards: wait until it passes the last used ms", ms: 100, note: "or it mints duplicates" }],
+      },
+    },
+  ],
+  scenarios: [
+    { q: "Shortest possible codes", r: [["ok", "Fixed 7 chars, but clashes need retries."], ["ok", "7 chars while the space stays mostly empty."], ["good", "6–7 chars for trillions of links."], ["bad", "~11 chars unless you squeeze the bit layout."]] },
+    { q: "Billions of links", r: [["bad", "Millions of clashes at 6B links."], ["ok", "Retries grow as the space fills."], ["good", "Collision-free at any size."], ["good", "Collision-free if clocks and worker ids behave."]] },
+    { q: "Several active regions", r: [["bad", "Cross-region races on the same code."], ["bad", "Same race, just rarer."], ["good", "Each region owns a disjoint super-range."], ["good", "Region bits keep them apart."]] },
+    { q: "Same long URL → same short link", r: [["good", "Built in: same input, same hash."], ["bad", "Needs a url → code index."], ["bad", "Needs a url → code index."], ["bad", "Needs a url → code index."]] },
+    { q: "Codes must not be guessable", r: [["good", "Hash output looks random."], ["good", "Random by definition."], ["ok", "Only with a keyed shuffle before base62."], ["bad", "Time-ordered; easy to enumerate."]] },
+    { q: "No extra infrastructure", r: [["good", "Just a hash function."], ["good", "Just a random generator."], ["bad", "Needs an allocator (and regional ones)."], ["ok", "Needs worker-id leasing and good NTP."]] },
+  ],
+  facts: [
+    ["Uniqueness comes from", "Luck + a check on every insert", "Luck + a check on every insert", "Disjoint ranges (by construction)", "Clock + region + worker id"],
+    ["Code length", "7 (fixed)", "7 (fixed)", "6–7", "~11"],
+    ["Write-path coordination", "None, but a read/condition per insert", "Same", "None (block in memory)", "None"],
+    ["Failure that breaks it", "Space filling up; replication races", "Space filling up", "Allocator forgetting a grant (backup restore)", "Clock going backwards; duplicate worker ids"],
+    ["Seen in", "Simple tutorials", "Small shorteners", "Most production shorteners, Flickr ticket servers", "Twitter, Discord, Instagram IDs"],
+  ],
+  hint: "For a shortener, say **counter ranges + keyed shuffle + base62**, with regional super-ranges for multi-region and **put-if-absent** as a safety net.",
+};
+
+export const IdGenCompare = () => <CompareView data={IDGEN} />;
