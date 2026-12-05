@@ -748,27 +748,172 @@ async function dispatch(ride: Ride): Promise<Offer | null> {
   },
   {
     slug: "video-streaming",
-    title: "Video Streaming Platform",
+    title: "Video Streaming Platform (YouTube / Netflix)",
     level: "Advanced",
-    minutes: 18,
-    summary: "Upload, transcoding DAG, adaptive bitrate (HLS/DASH), CDN strategy and view counting at scale.",
-    tags: ["cdn", "media", "pipeline"],
-    diagram: `Upload (resumable, presigned S3) ─► Transcode DAG (split → encode N renditions → package HLS/DASH)
-   ─► Object storage ─► CDN / Open Connect-style edge caches ─► Player (ABR)
-Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
+    minutes: 35,
+    summary: "From a creator's upload to smooth playback for millions: resumable uploads, transcoding as a DAG of chunk tasks, bitrate ladders, segments and manifests, adaptive bitrate in the player, CDN edges, shields and request collapsing for premieres, the long tail and pre-positioning, view tracking, DRM and the cost of it all.",
+    tags: ["cdn", "media", "abr", "transcoding", "pipeline"],
+    diagram: `Upload: creator ─► presigned, resumable multipart upload ─► raw bucket ─► orchestrator
+   ─► split at keyframes into 30 s chunks ─► DAG: chunk × rendition encode tasks on a worker fleet (retry per task)
+   ─► package HLS/DASH: 2–6 s segments per rendition + manifests ─► renditions bucket (the origin) ─► metadata: "published"
+Playback: player ─► manifest ─► for each segment: ABR picks a rendition (throughput + buffer) ─► CDN edge
+   edge miss ─► regional shield (request collapsing) ─► origin;  popular titles pre-positioned on edges overnight
+Player events (start, stalls, position, quality) ─► Kafka ─► views, watch history, QoE dashboards`,
     sections: [
       {
-        h: "Key decisions",
+        h: "Requirements & numbers",
         items: [
-          "Chunked resumable upload directly to object storage via presigned URLs.",
-          "Transcoding as a **DAG of parallel jobs** on chunked segments; GPU/ASIC encoders for cost.",
-          "Adaptive bitrate: multiple renditions; player switches by bandwidth.",
-          "Popular content pre-positioned at edge; long tail served from regional origin.",
-          "View counts: approximate in real time (sharded counters), exact in batch.",
+          "Functional: creators upload videos; viewers browse, search and play them on any device and network; resume where they left off; view counts and recommendations.",
+          "Non-functional: playback starts in **< 2 s**, rarely freezes (rebuffering is the metric viewers feel most), adapts to bad networks; uploads survive flaky connections; a new upload is watchable within minutes.",
+          "Numbers (YouTube-like): 500 hours of video uploaded per minute; each hour of source becomes ~6 renditions; **egress dominates**: 100M concurrent viewers × ~3 Mbps ≈ hundreds of Tbps, which only a CDN can serve.",
+          "Two very different pipelines: **write** (upload → transcode → publish, heavy CPU, minutes of latency are fine) and **read** (segment delivery, latency- and bandwidth-critical, served almost entirely from caches).",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`POST /videos` → `{videoId, uploadUrls}` (presigned, one per part); `POST /videos/{id}/complete` starts processing; `GET /videos/{id}` → metadata + status (`uploading → processing → published`).",
+          "`GET /videos/{id}/manifest.m3u8` (HLS) or `.mpd` (DASH): lists renditions and their segment URLs; segments are plain HTTP objects, so any CDN can cache them.",
+          "Metadata DB: video (owner, title, duration, status), renditions (resolution, bitrate, codec, path), thumbnails, captions. Watch state per user: `(userId, videoId) → position, updatedAt`.",
+          "Storage layout: `raw/{videoId}/source`, `renditions/{videoId}/{1080p}/{seg_00042.m4s}`. Objects are immutable, which makes caching trivial.",
+        ],
+      },
+      {
+        h: "Upload: resumable, straight to storage",
+        items: [
+          "Large files (tens of GB) over home or mobile networks: use **multipart / resumable upload** directly to object storage with presigned URLs, so the API servers never carry video bytes.",
+          "The client uploads parts in parallel and retries failed parts; on resume it asks which parts are done. A checksum per part catches corruption.",
+          "Completion triggers processing through an event (object-created → queue), not a synchronous call.",
+          "Keep the original file: re-encoding later with better codecs (AV1) or new resolutions is common.",
+        ],
+      },
+      {
+        h: "Transcoding as a DAG of small tasks",
+        items: [
+          "Encoding a 60-minute 4K file into six renditions on one machine takes many hours, and a crash at 90% starts over.",
+          "Split the source at **keyframes** into ~30-second chunks. Each (chunk, rendition) pair is an independent task: 120 chunks × 6 renditions = 720 tasks on a fleet of workers; the job is a **DAG**: split → encode tasks → join/package → publish.",
+          "Tasks are small and idempotent (output path is deterministic), so a dead worker costs one task's progress, retried elsewhere. Priority queues let low renditions finish first so the video goes live at 720p while 4K is still encoding.",
+          "Other DAG branches run in parallel: thumbnails, audio tracks, captions (speech-to-text), content-safety checks, fingerprinting for copyright.",
+        ],
+      },
+      {
+        h: "Renditions, segments and manifests",
+        items: [
+          "A **bitrate ladder**: e.g. 240p 0.4 Mbps, 360p 0.8, 480p 1.4, 720p 2.8, 1080p 5, 4K 15. **Per-title encoding** tunes the ladder to the content (a cartoon needs far fewer bits than a football match).",
+          "Each rendition is cut into **segments** of 2–6 s, aligned across renditions so the player can switch at any segment boundary. CMAF lets HLS and DASH share the same segment files.",
+          "Short segments start faster and adapt faster but mean more requests and slightly worse compression; long segments (10 s) delay startup and quality changes.",
+          "The **manifest** lists renditions and segments; for VOD it's static and cacheable, for live it's updated every segment.",
+        ],
+      },
+      {
+        h: "Adaptive bitrate in the player",
+        items: [
+          "The player, not the server, decides quality: before each segment it picks a rendition from its **throughput estimate** (smoothed from recent downloads) and its **buffer level** (seconds of video already downloaded).",
+          "Start low for a fast first frame, climb as the estimate grows; drop a level when the buffer gets low, before it runs dry. Keep a margin (e.g. use 75% of the estimate) because throughput is noisy.",
+          "Pure throughput rules overshoot when bandwidth falls suddenly; buffer-based rules (BBA, BOLA) and hybrids are more stable. A fixed quality freezes on any bad network.",
+          "Measure **quality of experience**: time to first frame, rebuffering ratio, average bitrate and switches, and feed it back to tune the ladder and the ABR rules.",
+        ],
+      },
+      {
+        h: "CDN: edges, shields and request collapsing",
+        items: [
+          "Segments are served by CDN **edges** close to viewers; a hit ratio of 95%+ is normal for popular titles. Misses go to a **regional shield** (a second cache tier) and only then to the origin (object storage).",
+          "A **premiere** is the dangerous case: hundreds of thousands of players request the same new segments in the same second, and every edge has a cold cache. Without help, each edge forwards every concurrent miss to the origin: a thundering herd.",
+          "**Request collapsing** (coalescing): an edge sends one request per object upstream and makes the other requesters wait for that copy. Shields collapse again across edges, so the origin sees a handful of requests per segment.",
+          "Also **pre-warm** caches before a scheduled premiere and set long TTLs: segments never change.",
+        ],
+      },
+      {
+        h: "The long tail and pre-positioning",
+        items: [
+          "Popularity is very skewed: the top few thousand titles get most views, but millions of old videos still get some. An edge can't hold everything, so long-tail requests miss.",
+          "Tiered caching helps: edges hold the head, regional shields hold a much larger slice, the origin holds everything.",
+          "Netflix's **Open Connect** puts cache appliances inside ISPs and fills them overnight with what each region is predicted to watch tomorrow, so most bytes never cross the internet backbone.",
+          "Egress from the origin and across providers is the big cost line; every point of hit ratio is money.",
+        ],
+      },
+      {
+        h: "Views, watch history and quality signals",
+        items: [
+          "Players send events (start, heartbeat every ~30 s with position and quality, stall, end) to a collector → Kafka.",
+          "**Resume position**: last heartbeat per (user, video) in a key-value store; written at most every few seconds per viewer.",
+          "**View counts**: count qualified views (e.g. > 30 s watched), deduped per viewer, aggregated in a stream and reconciled in batch (see the Top-K and ad-click lessons).",
+          "QoE data per CDN, ISP, device and rendition drives routing decisions (which CDN to send a viewer to) and ladder tuning.",
+        ],
+      },
+      {
+        h: "Cost, DRM and live streaming",
+        items: [
+          "Storage = source + all renditions; encode rarely-watched videos with fewer renditions (or on demand) and popular ones with expensive codecs (AV1/HEVC) that save egress for years.",
+          "**DRM** (Widevine, FairPlay, PlayReady): segments are encrypted; the player fetches a license (key) from a license server after an entitlement check. Keys rotate; the CDN only ever sees encrypted bytes.",
+          "**Live**: the encoder produces segments in real time and the manifest updates every segment; latency ≈ segment length × segments buffered (10–30 s). Low-latency HLS/DASH use partial segments (~0.5 s chunks) to get to 2–5 s; WebRTC goes below a second for interactive use.",
+          "Live premieres combine all the hard parts: synchronized demand, cold caches and no time to pre-warm.",
         ],
       },
     ],
-    questions: ["How do you reduce CDN cost by 30%?", "How would you support live streaming with <5s latency?"],
+    code: {
+      lang: "ts",
+      src: `// Player-side adaptive bitrate: pick a rendition before each segment (throughput + buffer hybrid)
+const LADDER = [0.4, 0.8, 1.4, 2.8, 5.0]; // Mbps: 240p … 1080p
+
+let estimate = 3;      // Mbps, smoothed throughput
+let current = 2;       // start at 480p for a fast first frame
+
+function onSegmentDownloaded(bytes: number, seconds: number) {
+  const mbps = (bytes * 8) / 1e6 / seconds;
+  estimate = 0.6 * estimate + 0.4 * mbps;          // EWMA: react, but not to every blip
+}
+
+function chooseRendition(bufferSec: number, segSec: number): number {
+  const safety = bufferSec > 20 ? 1.0 : 0.75;       // big buffer: we can afford to be bold
+  let pick = 0;
+  LADDER.forEach((rate, i) => { if (rate <= estimate * safety) pick = i; });
+  if (bufferSec < segSec * 1.5) pick = Math.min(pick, Math.max(0, current - 1)); // about to run dry: step down
+  return (current = pick);
+}
+
+// Fetch loop: stay ~30 s ahead, never more
+async function fill(player: Player) {
+  while (player.buffer < 30) {
+    const r = chooseRendition(player.buffer, SEGMENT_SEC);
+    const t0 = performance.now();
+    const seg = await fetch(manifest.renditions[r].segment(player.nextIndex)); // served by the CDN edge
+    const body = await seg.arrayBuffer();
+    onSegmentDownloaded(body.byteLength, (performance.now() - t0) / 1000);
+    player.append(body);
+  }
+}`,
+    },
+    tradeoffs: [
+      ["Single-machine transcode", "Tiny videos", "Hours per long video; failure restarts everything"],
+      ["Chunked DAG transcode", "Anything long or high volume", "Orchestration, keyframe-aligned splitting"],
+      ["Short segments (2–4 s)", "Fast start and adaptation", "More requests, slightly larger files"],
+      ["Long segments (10 s)", "Fewer requests", "Slow startup and slow adaptation"],
+      ["Throughput-based ABR", "Simple", "Overshoots on sudden drops"],
+      ["Buffer-aware / hybrid ABR", "Mobile and variable networks", "Tuning; may climb more slowly"],
+      ["Request collapsing + shields", "Premieres, cold caches", "Extra tier and a little latency on misses"],
+      ["Pre-positioning in ISPs", "Huge catalogues, predictable demand", "Hardware in partners' networks, prediction"],
+      ["Per-title encoding / modern codecs", "Popular titles", "More encode compute up front"],
+    ],
+    questions: [
+      "Design YouTube: upload to playback.",
+      "How do you upload a 50 GB file over a flaky connection?",
+      "Transcoding a 2-hour 4K movie takes 20 hours. How do you make it minutes?",
+      "What is a bitrate ladder, and how long should segments be?",
+      "How does the player decide which quality to fetch, and why not just use the highest?",
+      "A popular show releases a new episode and 5M people press play at once. What breaks?",
+      "How do you raise the CDN hit ratio for a catalogue of 100M videos?",
+      "How would you track view counts and resume positions?",
+      "How does DRM work end to end?",
+      "How would you get live-stream latency under 5 seconds?",
+    ],
+    staff: [
+      "Separates the write pipeline (upload, DAG transcode, publish) from the read path (manifests, segments, CDN).",
+      "Makes transcoding a DAG of small idempotent tasks with priorities, so failures are cheap and videos go live early.",
+      "Explains ABR as a player decision using throughput and buffer, with QoE metrics to tune it.",
+      "Protects the origin with tiered caching, request collapsing and pre-warming, and treats egress as the main cost.",
+      "Covers the long tail (pre-positioning), DRM, and the extra constraints of live streaming.",
+    ],
   },
   {
     slug: "notification-system",
@@ -1675,25 +1820,170 @@ setInterval(() => db.exec(
   },
   {
     slug: "collaborative-editor",
-    title: "Collaborative Document Editor",
+    title: "Collaborative Document Editor (Google Docs)",
     level: "Staff+",
-    minutes: 18,
-    summary: "OT vs CRDTs, real-time sync, presence, offline editing, versioning and snapshotting.",
-    tags: ["crdt", "ot", "real-time"],
+    minutes: 35,
+    summary: "Many people typing in the same document at once and every screen ending up identical: why saving whole documents loses edits, how operational transformation fixes concurrent positions, how CRDTs avoid transformation with unique ids, one session server per document, op logs and snapshots, offline editing, presence, and serving thousands of viewers.",
+    tags: ["ot", "crdt", "real-time", "websocket", "consistency"],
+    diagram: `Editors ◄─WebSocket─► gateway (route by docId) ─► doc session server (one owner per doc, holds an etcd lease)
+   client: apply locally at once ─► send {ops, baseRev} (one batch in flight) ─► transform incoming ops vs own pending ops
+   server: transform op against ops since baseRev ─► append to op log (durable) ─► ack sender, broadcast to others
+Op log (docId, rev) ─► snapshot every N ops ─► open doc = snapshot + tail; history = named versions
+Presence (cursors, selections): in memory on the session server, sent with ops, never persisted
+Viewers (read-only, thousands) ◄─ pub/sub topic per doc ◄─ session server publishes each op once`,
     sections: [
       {
-        h: "Design",
+        h: "Requirements & numbers",
         items: [
-          "**OT** — central server transforms concurrent ops; proven (Google Docs), needs a central sequencer per doc.",
-          "**CRDT** (Yjs, Automerge) — merge without coordination; great for offline/P2P; metadata overhead.",
-          "One **document session owner** (sticky routing by docId) holds in-memory state, broadcasts ops over WebSocket.",
-          "Persist op log + periodic snapshots; compaction.",
-          "Presence/cursors are ephemeral — don't persist them.",
-          "Permissions checked at session join and on each op batch.",
+          "Functional: create and open documents; many people edit at the same time and see each other's changes and cursors within ~100–300 ms; work offline and merge on reconnect; version history; comments and sharing permissions.",
+          "Non-functional: **every copy converges** to the same text; no acknowledged keystroke is ever lost; typing feels instant (edits apply locally before the network); a document opens in well under a second.",
+          "Scale: ~100M documents, a few million open at once; most have 1–3 editors, a few have hundreds of editors or thousands of viewers. Each typist produces ~5–10 ops/s.",
+          "The hard part isn't volume (a typed character is tiny), it's **concurrency**: two people editing the same paragraph from different network distances.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "Open: `GET /docs/{id}` → `{snapshot, rev}` plus the ops since the snapshot; then a **WebSocket** to the document's session server.",
+          "Edit messages: client → server `{ops: [insert(pos, text) | delete(pos, len) | format(...)], baseRev}`; server → clients `{ops, rev, author}`. The sender treats its own op coming back as the acknowledgement.",
+          "Storage: an **op log** keyed `(docId, rev)` (append-only, the source of truth), **snapshots** `(docId, rev) → document` every N ops, and named versions for history.",
+          "Presence `{userId, cursor, selection}` travels on the same socket but is ephemeral: not in the op log, not in any database.",
+        ],
+      },
+      {
+        h: "Why saving whole documents (or locking) fails",
+        items: [
+          "Autosaving the full text and keeping the last write: Ana saves a copy that doesn't contain Ben's last sentence, and Ben's sentence is gone. **Last write wins** loses concurrent edits by design.",
+          "Replacing a client's screen with the newest saved copy throws away whatever that person typed since their last save.",
+          "Locking (one editor at a time, or per paragraph) is safe but not collaborative: people wait, and a lock held by a closed laptop has to expire.",
+          "So send **operations** (small, describe intent: \"insert 'x' after position 12\") and merge them. The next question is what \"position 12\" means when the text under it is changing.",
+        ],
+      },
+      {
+        h: "Operational transformation, step by step",
+        items: [
+          "Text \"abc\". Ana inserts \"X\" at 1 (→ \"aXbc\"); at the same moment Ben deletes position 2, the \"c\" (→ \"ab\"). Applied naively, Ana's screen deletes position 2 of \"aXbc\", which is \"b\", not \"c\". The copies diverge forever.",
+          "**Transform** each op against the concurrent one: Ben's delete(2) is transformed past Ana's insert(1) → delete(3). Ana's insert(1) is unaffected by a delete after it. Both screens end with \"aXb\".",
+          "With a central server: every op carries `baseRev`. The server transforms an incoming op against all ops since `baseRev`, assigns the next rev, logs and broadcasts it. A client keeps its **unacknowledged ops** and transforms each incoming remote op against them (and them against it).",
+          "Keep **one batch in flight** per client: while waiting for the ack, new keystrokes collect in a buffer and go out together. This is the Jupiter / Google Wave model; with a single ordering server, only simple transform rules are needed (ties broken by user id).",
+        ],
+      },
+      {
+        h: "CRDTs: no transformation, unique ids instead",
+        items: [
+          "A sequence CRDT (RGA, YATA in Yjs, Automerge) gives **every character a unique id** (author, counter). An insert says \"put 'x' after character id A7\", not \"at position 12\", so it means the same thing on every replica.",
+          "Concurrent inserts after the same character are ordered by a deterministic rule (higher timestamp first, then author id). Deletes mark a **tombstone** instead of removing the character, so later ops can still reference it.",
+          "Ops can be applied in any order (once their dependencies have arrived) and still converge: no central transformation, which suits offline-first and peer-to-peer apps.",
+          "The cost is **metadata**: ids for every character and tombstones for every deletion can be 10–50× the visible text. Compact once all replicas have seen the ops, and use run-length encoding of consecutive ids (Yjs does).",
+        ],
+      },
+      {
+        h: "One session server per document",
+        items: [
+          "All editors of a document connect (via the gateway) to the same **session server**, which holds the live document in memory, orders ops, transforms them and broadcasts. One owner per doc means one sequence of revisions.",
+          "Route by docId with consistent hashing; the owner holds a **lease** in etcd/ZooKeeper with a fencing token so a paused old owner can't keep accepting edits after a new one took over.",
+          "One server holds thousands of small documents. A failed server's documents move to others: the new owner loads snapshot + op log and clients reconnect and resend their unacknowledged ops.",
+          "CRDT systems can relay through any server, but most still use a per-document server for permissions, persistence and fan-out.",
+        ],
+      },
+      {
+        h: "Op log, snapshots and version history",
+        items: [
+          "**Append the op to the durable log before acknowledging it.** If the server acks from memory and writes later, a crash loses edits users saw as saved, and their screens jump back on reload.",
+          "Opening a document replays from the latest **snapshot** plus the tail of the log. Without snapshots, a three-year-old doc with a million ops takes seconds to open.",
+          "Snapshot every N ops (or minutes) in the background; old ops can be archived and grouped into **named versions** (\"Ana's edits, 14:00–14:20\") for history and restore.",
+          "The log is also the audit trail and lets you rebuild derived data (search index, word counts) at any time.",
+        ],
+      },
+      {
+        h: "Offline editing and reconnect",
+        items: [
+          "Offline, the client keeps applying edits locally and queues them with the last `rev` it saw. Store the queue in IndexedDB so a closed laptop doesn't lose it.",
+          "On reconnect it first receives the ops it missed and transforms its queue against them (exactly as for any remote op), then sends the queue as one batch. If it sends first, the server does the same transformation from the old base revision. With a CRDT, the two sides simply exchange missing ops.",
+          "Both converge, but convergence isn't the same as intent: two people rewriting the same sentence offline get a merged sentence. Long offline sessions are where users notice.",
+          "Bound it: after a long time offline, show the merged result as a suggestion or a separate version rather than silently merging thousands of ops.",
+        ],
+      },
+      {
+        h: "Presence: cursors and selections",
+        items: [
+          "Cursors change on every keystroke, matter only while the person is connected, and are useless tomorrow. Persisting them means millions of database writes per second for nothing.",
+          "Send presence over the same WebSocket, **throttled** (e.g. every 50–100 ms), kept in memory on the session server, and dropped when the user disconnects.",
+          "A cursor is a position too: when a remote edit arrives, other people's cursors must be **transformed** like ops (or anchored to character ids with a CRDT), or carets drift away from where people really are.",
+          "Show who's here (avatars) from the same in-memory presence; expire entries after a missed heartbeat.",
+        ],
+      },
+      {
+        h: "Scale, viewers and permissions",
+        items: [
+          "Millions of open documents spread over many session servers; each doc is tiny, so the per-doc owner model scales by number of docs.",
+          "A hot document (all-hands notes, 5,000 viewers): if the session server sends each op to every viewer itself, its send queue grows and editors wait for their own acks. Keep the owner for ordering; publish each op once to a **pub/sub fan-out tier** that serves read-only viewers, batched every ~100 ms.",
+          "Cap the number of concurrent editors per doc (e.g. 100) and make the rest viewers or commenters.",
+          "Check permissions when a client joins and on op batches (access can be revoked mid-session); rate-limit ops per user to stop a runaway script.",
         ],
       },
     ],
-    questions: ["How do you handle a user editing offline for 2 days?", "What happens when the session owner node dies?"],
+    code: {
+      lang: "ts",
+      src: `// OT for single-character ops with a central server (Jupiter model).
+type Op = { t: "ins"; p: number; c: string; site: number } | { t: "del"; p: number; site: number } | { t: "nop" };
+
+// Transform a so it can be applied after b (a and b were made on the same text)
+function T(a: Op, b: Op): Op {
+  if (a.t === "nop" || b.t === "nop") return a;
+  if (a.t === "ins" && b.t === "ins") return a.p < b.p || (a.p === b.p && a.site < b.site) ? a : { ...a, p: a.p + 1 };
+  if (a.t === "ins") return a.p <= b.p ? a : { ...a, p: a.p - 1 };          // b is a delete
+  if (b.t === "ins") return a.p < b.p ? a : { ...a, p: a.p + 1 };            // a is a delete
+  return a.p < b.p ? a : a.p > b.p ? { ...a, p: a.p - 1 } : { t: "nop" };   // both delete
+}
+
+// Server: one per document
+const log: Op[][] = [];                       // index = rev; durable op log
+async function onOps(ops: Op[], baseRev: number, from: Client) {
+  for (const seen of log.slice(baseRev)) ops = ops.map((o) => seen.reduce(T, o));   // catch up
+  await opLog.append(docId, log.length, ops); // durable BEFORE the ack
+  log.push(ops); doc = ops.reduce(apply, doc);
+  broadcast({ ops, rev: log.length, author: from.id });               // sender treats it as its ack
+}
+
+// Client: apply locally at once; one batch in flight; transform remote ops against pending ones
+function onRemote(remote: Op[]) {
+  for (let r of remote) {
+    pending = pending.map((p) => { const p2 = T(p, r); r = T(r, p); return p2; });
+    text = apply(text, r);
+  }
+}`,
+    },
+    tradeoffs: [
+      ["Whole-document saves (LWW)", "Single-author notes", "Concurrent edits are lost"],
+      ["Locking", "Forms, structured records", "Not real-time collaboration; stale locks"],
+      ["OT with a central server", "Online editors (Google Docs)", "Needs one ordering server per doc; transform rules per op type"],
+      ["CRDT", "Offline-first, peer-to-peer (Figma-like, Yjs, Automerge)", "Metadata and tombstones; compaction"],
+      ["One session server per doc", "Ordering, low latency", "Failover via lease; hot docs need fan-out"],
+      ["Ack after durable append", "No lost edits", "A few ms more latency per batch"],
+      ["Snapshots + log tail", "Fast open, history", "Background snapshot work and storage"],
+      ["Ephemeral presence", "Cursors, selections", "Lost on disconnect (fine)"],
+      ["Pub/sub viewer fan-out", "Thousands of viewers", "Another tier; viewers slightly behind"],
+    ],
+    questions: [
+      "Design Google Docs: what do clients send, who orders edits, and how does every screen end up identical?",
+      "Why not autosave the whole document and keep the newest copy?",
+      "Walk through OT for \"abc\" with a concurrent insert(1,'X') and delete(2).",
+      "How does a CRDT avoid transformation, and what does it cost?",
+      "OT or CRDT for your product? What drives the choice?",
+      "Why one session server per document, and what happens when it dies?",
+      "A user edits offline on a plane for 6 hours. What happens on reconnect?",
+      "Where do cursors live, and why must they be transformed?",
+      "Opening a three-year-old document takes 4 seconds. Why, and how do you fix it?",
+      "5,000 people open the all-hands doc. What breaks first?",
+    ],
+    staff: [
+      "Explains convergence precisely: positions need transformation (OT) or position-free ids (CRDT); naive ops diverge.",
+      "Chooses OT vs CRDT from product needs (offline, P2P, server authority, metadata cost) rather than fashion.",
+      "Keeps one ordering owner per document with leases and fencing, and recovers from snapshot + durable op log.",
+      "Separates durable state (op log, snapshots, versions) from ephemeral state (presence) and treats them differently.",
+      "Handles hot documents with a fan-out tier, editor caps and permission checks mid-session.",
+    ],
   },
   {
     slug: "ticket-booking",
@@ -2512,36 +2802,352 @@ env.enableCheckpointing(30_000, CheckpointingMode.EXACTLY_ONCE);   // state + Ka
     slug: "live-comments",
     title: "Live Comments (Facebook Live / Twitch Chat)",
     level: "Advanced",
-    minutes: 14,
-    summary: "Broadcast comments on a live video to millions of concurrent viewers with sub-second latency: SSE/WebSocket fan-out, partitioned pub/sub and sampling.",
-    tags: ["real-time", "fan-out", "sse"],
+    minutes: 30,
+    summary: "Comments on a live video reaching millions of viewers within a second: why polling melts the database, server-sent events, storing then publishing once per video, routing viewers so each comment touches few servers, sampling and batching for giant streams, reconnects without gaps or storms, and spam.",
+    tags: ["real-time", "fan-out", "sse", "pub-sub", "websocket"],
+    diagram: `Commenter ─POST─► comment service (auth, per-account rate limit) ─► comments DB (videoId#minute#shard)
+                                         └─► recent buffer per video (last ~1,000, Redis) ─► publish to channel "video:{id}"
+big streams: sampler/ranker subscribes to the raw channel, publishes ~10/s in 4 batches/s to "video:{id}:sampled"
+Viewers ◄─SSE─ realtime servers (viewers routed by hash(videoId); each server subscribes only to its videos' channels)
+Join: subscribe first, then GET last 50 comments, merge by id · Reconnect: jittered backoff + Last-Event-ID → replay from recent buffer
+Moderation: async classifiers + reports → delete event on the same channel`,
     sections: [
-      { h: "Design", items: [
-        "Viewers hold an **SSE/WebSocket** connection to a realtime server; servers subscribe to channels for the videos their viewers watch.",
-        "Comment write → comments DB (Cassandra, partition = videoId + time bucket) → **pub/sub channel per video** → every subscribed server pushes to its viewers.",
-        "Route viewers of the same video to the same subset of servers (consistent hashing) so each server subscribes to fewer channels.",
-        "For mega-streams, **sample/rate-limit** displayed comments; nobody can read 50K comments/s.",
-        "Late joiners fetch the last N comments via a paginated HTTP API, then switch to the stream.",
-      ] },
+      {
+        h: "Requirements & numbers",
+        items: [
+          "Functional: viewers of a live video post comments and see everyone's comments appear in near real time; late joiners see recent comments; deleted or moderated comments disappear; comments can be replayed alongside the recording later.",
+          "Non-functional: comment → screen in **under ~1 s** at p99; the write path never loses an accepted comment; the system keeps working when one stream suddenly has millions of viewers.",
+          "Scale: one final with **1M concurrent viewers** and ~300 comments/s, spiking to **5,000/s** on a goal; alongside it, ~10,000 small streams with tens of viewers each. Writes are modest; the problem is **fan-out**: 5,000 comments/s × 1M viewers would be 5 billion deliveries per second.",
+          "It's one-way and lossy-tolerant: a viewer doesn't need every comment on a giant stream, but must not see a frozen feed or a feed full of spam.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "Post: `POST /videos/{id}/comments {text, clientId}` → `{commentId, ts}`; `clientId` makes retries idempotent.",
+          "Read history: `GET /videos/{id}/comments?before={cursor}&limit=50` for late joiners and scroll-back.",
+          "Stream: `GET /videos/{id}/comments/stream` as **server-sent events**; each event carries `id: {commentId}` so a reconnecting client can send `Last-Event-ID`.",
+          "Comment row: `(videoId, bucket, shard) → (ts, commentId, userId, text, status)`; commentIds are time-ordered (e.g. Snowflake) so sorting and resuming are cheap. Deletions are events too (`{type: delete, commentId}`).",
+        ],
+      },
+      {
+        h: "Why polling doesn't scale (and SSE vs WebSockets)",
+        items: [
+          "Polling every 3 s from 1.2M viewers is 400K requests/s, almost all answering \"nothing new\" or the same handful of comments. The database (or a cache in front of it) does the fan-out by brute force, and latency is half the poll interval at best.",
+          "Long polling cuts empty responses but still costs a request per delivery and a reconnect after each one.",
+          "**Server-sent events**: one long-lived HTTP response per viewer, server → client only, with automatic reconnect and `Last-Event-ID` built in. It passes through proxies and HTTP/2 multiplexes it. Ideal when viewers mostly read.",
+          "**WebSockets** are bidirectional; worth it when the same connection also carries chat input, reactions at high rate, or presence. Posting a comment over plain HTTP is fine either way; it's rare compared with reading.",
+        ],
+      },
+      {
+        h: "The write path: store, then publish",
+        items: [
+          "Comment service: authenticate, check the per-account rate limit, run cheap synchronous checks (blocked words, banned user), write to the comments DB, then publish to the video's channel. Publishing after the write means a viewer never sees a comment that isn't stored.",
+          "Partition key matters. `videoId` alone sends every comment on the final to one partition: 5,000 writes/s on one replica set times out. **`videoId#minute`** bounds partition size; adding a **shard suffix (0–15)** spreads the write rate; reads for a minute query 16 partitions in parallel.",
+          "Also append to a small **recent buffer** per video (Redis list or stream, last ~1,000 comments): it serves late joiners and reconnect replays without touching the database.",
+          "Wide-column stores (Cassandra, ScyllaDB, DynamoDB) fit: append-heavy, time-ordered, key-range reads, TTL for old streams if the product allows.",
+        ],
+      },
+      {
+        h: "Pub/sub: one channel per video",
+        items: [
+          "Each comment is published once to `video:{id}`. Realtime servers subscribe to the channels of the videos their connected viewers are watching, and push each message to those viewers.",
+          "Cost of a comment = number of **servers** subscribed to its channel (pub/sub deliveries), plus number of **viewers** on those servers (pushes). The first is the pub/sub load; the second is spread across the realtime tier.",
+          "Choices: Redis pub/sub (fast, fire-and-forget, fine because the DB and recent buffer are the record), Kafka topics partitioned by video (replayable but heavier per subscriber), or a purpose-built fan-out service with in-memory routing tables.",
+          "Subscriptions change constantly as viewers come and go; servers subscribe when their first viewer of a video connects and unsubscribe when the last one leaves.",
+        ],
+      },
+      {
+        h: "Routing viewers to realtime servers",
+        items: [
+          "If the load balancer sends viewers to random servers, a stream with 20 viewers across 20 servers has someone on most servers, so **every server subscribes to almost every channel** and every comment is copied to most servers. Pub/sub deliveries grow with servers × streams.",
+          "Route by **hash(videoId)** (consistent hashing at the edge or a routing service): all viewers of a small stream land on one server, so its comments are delivered once.",
+          "A big stream doesn't fit on one server (~100K connections each), so it spans **as many servers as it needs** (assign a range of the ring, or a server group). Its comments are delivered once per server in that group, not once per server in the fleet.",
+          "Rebalancing: when a stream grows, add servers to its group; new connections go there and existing ones stay. Connections are sticky; don't move them unless a server is draining.",
+        ],
+      },
+      {
+        h: "Giant streams: sample, rank and batch",
+        items: [
+          "No one can read 5,000 comments a second, and pushing them all to 1M viewers is 5 billion messages/s. Decide what a viewer *can* see: about **10 comments/s**.",
+          "A **sampler** per big stream subscribes to the raw channel and republishes a selection to a sampled channel: comments from verified users, highly liked ones, a random slice of the rest. Each realtime server adds the few comments from that viewer's **friends** or the viewer's own (always shown).",
+          "**Batch**: send one SSE event every 250 ms carrying several comments; 4 frames/s per viewer instead of 10+, and far fewer syscalls and TLS records.",
+          "Small streams skip all of this; every comment is shown. The switch can be automatic above a comment rate threshold.",
+        ],
+      },
+      {
+        h: "Joining late and reconnecting without gaps or storms",
+        items: [
+          "Late join: **subscribe first, then fetch** the last 50 comments, and merge by commentId. Fetching first leaves a gap between the read and the subscription.",
+          "When a realtime server dies, its ~100K viewers reconnect. If they all do it in the same second, accept capacity (TLS handshakes) is exceeded, half-done handshakes time out and retry, and recovery takes far longer: a **reconnect storm**. Clients must use **exponential backoff with jitter**.",
+          "Resume: the client sends `Last-Event-ID`; the new server replays newer comments from the recent buffer before going live. The viewer sees no gap.",
+          "Graceful deploys: drain servers by telling clients to reconnect over a window of minutes, not all at once.",
+        ],
+      },
+      {
+        h: "Spam, moderation and abuse",
+        items: [
+          "Spam waves are the real threat to a live feed: a few hundred bot accounts can outnumber genuine comments. **Per-account rate limits** (and slow mode for new or unverified accounts) at the comment service cut most of it before storage.",
+          "Rank by trust in the sampler (account age, verification, history, friends), so what slips through is rarely shown.",
+          "Heavier ML moderation runs **asynchronously** on the stream of comments; a removal is published as a delete event on the same channel and clients drop the comment.",
+          "Creators and moderators get controls (slow mode, followers-only, blocked terms) that change the comment service's checks per stream.",
+        ],
+      },
+      {
+        h: "Multi-region, reactions, replay and cost",
+        items: [
+          "Viewers are worldwide: publish each comment to a regional pub/sub in every region **once** (cross-region replication of the channel), not from every realtime server across the ocean.",
+          "Reactions (hearts, emojis) are far more frequent than comments; aggregate them per second per stream and send counts, not individual events.",
+          "Replay with the recording: store each comment with its offset into the video and serve the comments for a time window as the viewer watches (the same bucketed rows, read by offset).",
+          "Cost is dominated by connections and egress: SSE over HTTP/2, small JSON or binary frames, compression, batching, and idle connections that cost little memory (event-loop servers).",
+        ],
+      },
     ],
-    questions: ["A stream has 5M viewers and 20K comments/s. What breaks first?"],
+    code: {
+      lang: "ts",
+      src: `// Realtime server: SSE fan-out for the videos its viewers watch.
+const viewers = new Map<string, Set<Conn>>();            // videoId -> connections on this server
+
+app.get("/videos/:id/comments/stream", async (req, res) => {
+  const vid = req.params.id;
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+  const conn = { res, vid, user: req.user };
+  if (!viewers.has(vid)) { viewers.set(vid, new Set()); await pubsub.subscribe(channelFor(vid), (m) => fanOut(vid, m)); }
+  viewers.get(vid)!.add(conn);                              // subscribe BEFORE replaying, so there's no gap
+  const last = req.headers["last-event-id"];
+  const missed = last ? await recent.since(vid, last) : await recent.tail(vid, 50);   // Redis: last ~1,000 per video
+  send(conn, missed);
+  req.on("close", () => leave(conn));
+});
+
+// big streams subscribe to the sampled channel (~10/s, batched every 250 ms)
+const channelFor = (vid: string) => (bigStreams.has(vid) ? \`video:\${vid}:sampled\` : \`video:\${vid}\`);
+
+function fanOut(vid: string, batch: Comment[]) {
+  for (const c of viewers.get(vid) ?? []) send(c, batch);
+}
+function send(c: Conn, batch: Comment[]) {
+  if (!batch.length) return;
+  c.res.write(\`id: \${batch.at(-1)!.id}\\ndata: \${JSON.stringify(batch)}\\n\\n\`);   // one SSE event per batch
+}
+
+// Client: reconnect with jittered exponential backoff; EventSource sends Last-Event-ID itself
+let attempt = 0;
+function connect() {
+  const es = new EventSource(\`/videos/\${vid}/comments/stream\`);
+  es.onopen = () => (attempt = 0);
+  es.onerror = () => { es.close(); setTimeout(connect, Math.random() * Math.min(30_000, 1000 * 2 ** attempt++)); };
+}`,
+    },
+    tradeoffs: [
+      ["Polling", "Tiny audiences, simple stacks", "Requests grow with viewers, not comments; latency ≥ half the interval"],
+      ["Server-sent events", "Read-mostly feeds", "Server → client only; one connection per viewer"],
+      ["WebSockets", "Chat, presence, high-rate input", "Custom reconnect/resume; more proxy friction"],
+      ["Store, then publish", "No phantom comments", "Write latency before fan-out"],
+      ["Partition by videoId", "Small streams", "One hot partition for a giant stream"],
+      ["videoId#minute#shard", "Giant streams", "Reads fan out to 16 partitions"],
+      ["Random server assignment", "Simple load balancing", "Every server subscribes to every channel"],
+      ["Route by hash(videoId)", "Few deliveries per comment", "Big streams need server groups; uneven load"],
+      ["Sample + batch", "Millions of viewers", "Viewers don't see every comment"],
+      ["Recent buffer + Last-Event-ID", "Gap-free reconnects", "Another store to keep warm"],
+    ],
+    questions: [
+      "Design live comments for a stream with 5M viewers and 20K comments/s. What breaks first?",
+      "Why not have clients poll for new comments every few seconds?",
+      "SSE or WebSockets? What would make you switch?",
+      "How do you store comments so one giant stream doesn't create a hot partition?",
+      "How does a comment get from the writer to 1M screens? Count the deliveries.",
+      "Why does it matter which realtime server a viewer connects to?",
+      "Nobody can read 5,000 comments a second. What do you show, and where is that decided?",
+      "A realtime server with 100K connections crashes. What happens next, and how do you make it invisible?",
+      "A viewer joins mid-stream. How do they get recent comments without a gap or duplicates?",
+      "600 bot accounts start posting spam. How do you keep the feed usable?",
+    ],
+    staff: [
+      "Frames the problem as fan-out, not storage, and counts deliveries: servers per comment and viewers per server.",
+      "Chooses SSE for read-mostly feeds and explains reconnect, Last-Event-ID and proxies; uses WebSockets only when needed.",
+      "Designs the partition key for write rate (shard suffix) and size (time bucket) separately.",
+      "Routes viewers by video so pub/sub cost tracks streams, and gives giant streams server groups plus sampling and batching.",
+      "Plans for failure at connection scale: jittered reconnects, resume, graceful drains; and treats spam as a first-class load.",
+    ],
   },
   {
     slug: "yelp-nearby",
     title: "Nearby Places (Yelp)",
     level: "Core",
-    minutes: 14,
-    summary: "Search businesses by location, text and filters with ratings: geo indexing, search engine choice, and review aggregation.",
-    tags: ["geospatial", "search", "read-heavy"],
+    minutes: 30,
+    summary: "\"Pizza near me, open now, good reviews\": why search doesn't belong on the primary database, geo indexes, choosing a radius that works downtown and in the suburbs, ranking that doesn't trust one 5-star review, opening hours across time zones, keeping the index fresh with CDC, correct rating aggregates, and caching by location cell.",
+    tags: ["geospatial", "search", "read-heavy", "cdc", "ranking"],
+    diagram: `User ─► search API ─► cache (geohash cell, query, filters) ─miss─► search index (geo_point + text + hours)
+          adaptive radius: 0.5 → 1 → 2 → 4 km until ≥ N results · ranker: relevance + Bayesian rating − distance
+Owner ─► business service ─► primary DB (businesses)    Reviewer ─► review service ─► primary DB (reviews + sum/count, one txn)
+Primary DB ─CDC (Debezium)─► Kafka ─► indexer ─► search index (seconds behind) · nightly rebuild as a backstop
+Photos ─► object storage + CDN · details page ─► cache ─► primary/read replica`,
     sections: [
-      { h: "Design", items: [
-        "Businesses rarely move, so read-heavy: a **search index with geo support** (Elasticsearch geo_point / PostGIS) serves 'pizza near me, open now, 4+ stars'.",
-        "Geohash / quadtree concepts underpin it (see the Geo playground); cache popular area + query combinations.",
-        "Reviews in a relational DB; **average rating maintained incrementally** (sum + count updated transactionally) instead of recomputing.",
-        "One review per user per business enforced by a unique constraint.",
-      ] },
+      {
+        h: "Requirements & numbers",
+        items: [
+          "Functional: search businesses near a location by text (\"pizza\", \"vegan brunch\") and filters (open now, price, rating); view a business with photos and reviews; post a review (one per user per business); owners edit hours and details.",
+          "Non-functional: search p99 under ~200 ms; results must be relevant (near, open, good) rather than merely close; edits such as \"permanently closed\" should show within seconds to minutes.",
+          "Scale: ~200M businesses worldwide, a few billion reviews; ~20K searches/s on average with lunch and dinner peaks of 5×. Writes are tiny in comparison: a few hundred reviews and edits per second. It is **heavily read-dominated**, and businesses barely move.",
+          "The interesting problems are search quality and freshness, not raw storage.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`GET /search?lat&lng&q=pizza&open_now=true&min_rating=4&cursor` → ranked businesses with distance, rating, review count, open status.",
+          "`GET /businesses/{id}`, `GET /businesses/{id}/reviews?cursor`, `POST /businesses/{id}/reviews {stars, text}`, `PATCH /businesses/{id}` (owner).",
+          "Primary store: `business(id, name, categories, lat, lng, geohash, tz, hours[], price, status, rating_sum, review_count)`, `review(business_id, user_id, stars, text, created_at)` with **unique (business_id, user_id)**.",
+          "Search document: the fields you filter, match or rank on, denormalized: name, categories, `location: geo_point`, hours as UTC intervals for the week, rating, review_count, price, status.",
+        ],
+      },
+      {
+        h: "Why the primary database can't serve search",
+        items: [
+          "A search is a bounding box on lat/lng, a text match on name and categories, an hours check and a sort by a computed score. On a relational primary that's a scan of every row in the box plus string matching, hundreds of milliseconds each.",
+          "At 20K searches/s (a few thousand after caching) the primary's CPU is pinned, and the **writes that matter** (reviews, owner edits) slow down with it.",
+          "Use a **search engine** (Elasticsearch/OpenSearch, Solr, Vespa) with a geo field, an inverted index for text, and filters evaluated inside the index. Replicate it for read throughput; shard it by region.",
+          "PostGIS on a read replica is a reasonable start for a small catalogue; the move to a search engine comes with text relevance and scale.",
+        ],
+      },
+      {
+        h: "Geo indexing in one page",
+        items: [
+          "**Geohash** interleaves lat/lng bits into a string; shared prefixes mean nearby cells. A radius query looks up the cell and its 8 neighbours (proximity crosses cell edges).",
+          "**Quadtrees** split space only where points are dense, so each leaf holds a bounded number of businesses: good for static points with very uneven density.",
+          "**S2 / H3** cover the sphere with hierarchical cells; a circle becomes a small set of cell ids to look up, at mixed resolutions.",
+          "Search engines hide this behind `geo_point` with BKD trees and `geo_distance` filters; you still need the concepts to choose cache keys and shard boundaries. (See the Geo search deep dive for a playground.)",
+        ],
+      },
+      {
+        h: "Choosing the radius",
+        items: [
+          "A fixed radius fails at both ends: 1 km downtown holds hundreds of candidates to score; 1 km in the suburbs may hold none, and the user sees \"no results\" while there's sushi 3 km away.",
+          "**Adaptive radius**: start small (500 m) and double until at least N candidates match (say 10–20), capped at a sensible maximum for the category.",
+          "Or ask the index for the **k nearest** matching documents directly, then rank within them.",
+          "Show the distance on each result so users understand why a place 4 km away is listed.",
+        ],
+      },
+      {
+        h: "Ranking: near, open, good",
+        items: [
+          "Score combines text relevance, distance (a decay, not a hard cut-off), rating, review count, open status, price match and personalization.",
+          "The plain average misleads: one 5-star review beats 1,240 reviews averaging 4.7. Use a **Bayesian average**: `(C × m + sum) / (C + count)` with m = the overall mean and C = how many reviews you need before trusting a place (e.g. 20). New places start near the mean and move as evidence arrives.",
+          "Two-phase ranking: the index returns the top ~200 by a cheap score; a ranker re-scores those with richer features (click-through, recency, user preferences).",
+          "Paginate with a cursor tied to a fixed result snapshot, so page 2 doesn't repeat or skip places as scores change.",
+        ],
+      },
+      {
+        h: "Opening hours and time zones",
+        items: [
+          "\"Open now\" is easy to get wrong. Hours are entered in the business's **local time**; the server runs in UTC. Comparing local hours to the server clock shifts every result by the UTC offset.",
+          "Hours that cross midnight (17:00–02:00) break the check `open ≤ now < close`; split them into two intervals or test `now ≥ open OR now < close`.",
+          "Also handle daylight-saving changes, holiday hours and temporary closures.",
+          "A practical approach: at index time, convert each business's weekly hours into **UTC minute-of-week intervals** (recomputed when DST changes) and filter with a range query on the current UTC minute of the week.",
+        ],
+      },
+      {
+        h: "Keeping the index fresh: CDC",
+        items: [
+          "Rebuilding the index nightly means a place that closed this morning stays in results all day, and users walk to a locked door.",
+          "**Change data capture**: read the primary's change log (Debezium on the binlog/WAL) into Kafka; an indexer consumes it and upserts documents. Lag is seconds, and nothing is lost because the log is ordered and replayable.",
+          "Avoid dual writes from the application (DB and index separately): one can fail and they drift. CDC or a transactional outbox gives one source of truth.",
+          "Keep a periodic full rebuild into a new index (switch an alias) to fix any drift and to apply mapping changes.",
+        ],
+      },
+      {
+        h: "Reviews and rating aggregates",
+        items: [
+          "One review per user per business: a **unique constraint**; edits update the row.",
+          "Keep `rating_sum` and `review_count` on the business for cheap reads. Update them **atomically in the same transaction** as the review insert: `UPDATE business SET rating_sum = rating_sum + ?, review_count = review_count + 1`. Read-modify-write in application code loses updates under concurrency, exactly when a place goes viral.",
+          "At very high write rates for one row, shard the counter or aggregate asynchronously from the review stream, then periodically reconcile against the reviews table.",
+          "Fraud: rate-limit reviewers, detect bursts and rings, and hold suspicious reviews out of the rating (Yelp's \"not recommended\" reviews).",
+        ],
+      },
+      {
+        h: "Caching, sharding and scale",
+        items: [
+          "Popular searches repeat: \"coffee\" near the same few blocks at 8 am. Cache by **(geohash cell, normalized query, filters)**, not exact coordinates; two people on the same block then share an entry, and the cache absorbs most of a lunch rush. Re-sort the cached candidates by exact distance per user.",
+          "Short TTLs (30–60 s) keep open-now and closures acceptable; invalidate on CDC events for the cell if needed.",
+          "Shard the index by **region** (a city's businesses together) so a query touches one shard; replicate each shard for read throughput and fail over within a region.",
+          "Business pages and photos are served from caches and a CDN; reviews paginate from a read replica or a review store keyed by business.",
+        ],
+      },
     ],
-    questions: ["How do you keep the average rating correct with concurrent reviews?"],
+    code: {
+      lang: "ts",
+      src: `// Search: adaptive radius over a geo + text index, then Bayesian re-ranking.
+const M = 3.7, C = 20;                                        // city mean rating, prior strength
+const bayes = (sum: number, count: number) => (C * M + sum) / (C + count);
+
+async function search(q: Query): Promise<Result[]> {
+  const key = \`\${geohash(q.lat, q.lng, 6)}|\${normalize(q.text)}|\${q.filters}\`;   // ~1 km cell
+  const cached = await cache.get(key);
+  const cands = cached ?? (await candidates(q));
+  if (!cached) await cache.set(key, cands, { ttl: 60 });
+  return cands
+    .map((b) => ({ b, d: haversineKm(q, b) }))                // exact distance per user
+    .map(({ b, d }) => ({ b, d, score: b.textScore + bayes(b.ratingSum, b.reviewCount) - 0.25 * d }))
+    .sort((x, y) => y.score - x.score)
+    .slice(0, 20);
+}
+
+async function candidates(q: Query) {
+  const minuteOfWeekUtc = utcMinuteOfWeek(new Date());
+  for (const km of [0.5, 1, 2, 4, 8, 16]) {
+    const hits = await index.search({
+      query: { bool: {
+        must: [{ match: { text: q.text } }],
+        filter: [
+          { geo_distance: { distance: \`\${km}km\`, location: { lat: q.lat, lon: q.lng } } },
+          { term: { status: "open" } },
+          ...(q.openNow ? [{ term: { openIntervalsUtc: minuteOfWeekUtc } }] : []),  // integer_range field, precomputed per tz
+        ],
+      } },
+      size: 200,
+    });
+    if (hits.length >= 20 || km === 16) return hits;
+  }
+}
+
+// Review: one per user per place; aggregates updated in the same transaction, never read-modify-write.
+await db.tx(async (t) => {
+  await t.query("INSERT INTO review (business_id, user_id, stars, text) VALUES ($1, $2, $3, $4)", [bid, uid, stars, text]);
+  await t.query("UPDATE business SET rating_sum = rating_sum + $2, review_count = review_count + 1 WHERE id = $1", [bid, stars]);
+});`,
+    },
+    tradeoffs: [
+      ["Search on the primary (SQL)", "Tiny catalogues", "Scans and string matching; competes with writes"],
+      ["PostGIS on a replica", "Moderate scale, simple text", "Limited relevance ranking"],
+      ["Search engine (geo + text)", "Relevance at scale", "Another system to sync and operate"],
+      ["Fixed radius", "Uniform density", "Empty suburbs, overloaded downtowns"],
+      ["Adaptive radius / k-nearest", "Real cities", "Several index calls in sparse areas"],
+      ["Plain average rating", "Never for ranking", "Small samples dominate"],
+      ["Bayesian average", "Ranking by quality", "Needs a tuned prior"],
+      ["Nightly rebuild", "Backstop, mapping changes", "Hours of staleness"],
+      ["CDC into the index", "Seconds of freshness", "Pipeline to run (Kafka, indexer)"],
+      ["Cache by geohash cell", "Peaks, popular areas", "Results computed for the cell, re-sorted per user"],
+    ],
+    questions: [
+      "Design \"restaurants near me\" for 200M businesses and 20K searches/s.",
+      "Why not run nearby search as SQL on the main database?",
+      "How do geohashes find nearby places, and what goes wrong at cell edges?",
+      "A fixed 1 km radius returns nothing in the suburbs. What do you do?",
+      "A new place with one 5-star review ranks above a 4.7 with 1,240 reviews. How do you fix ranking?",
+      "How do you implement \"open now\" correctly across time zones and overnight hours?",
+      "A business closes; how long until it disappears from search, and how do you make that seconds?",
+      "How do you keep the average rating correct when a place gets 200 reviews a second?",
+      "How do you cache search results when every user has different coordinates?",
+      "How would you shard the search index, and what happens to a query near a shard boundary?",
+    ],
+    staff: [
+      "Separates the write path (primary DB, reviews) from the read path (search index) and connects them with CDC rather than dual writes.",
+      "Treats result quality as the product: adaptive radius, Bayesian ratings, distance decay, open-now correctness.",
+      "Gets time right: local hours, time zones, DST, intervals crossing midnight, precomputed UTC intervals.",
+      "Keeps aggregates correct under concurrency (atomic updates or reconciled async counters) and guards against review fraud.",
+      "Caches by quantized location and shards by region, re-sorting per user, and knows the boundary cases.",
+    ],
   },
   {
     slug: "chatgpt",
