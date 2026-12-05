@@ -3153,41 +3153,351 @@ await db.tx(async (t) => {
     slug: "chatgpt",
     title: "LLM Chat App (ChatGPT-style)",
     level: "Staff+",
-    minutes: 18,
-    summary: "A consumer chat product on top of LLMs: streaming responses, conversation storage, context management, GPU capacity, rate limits and safety.",
-    tags: ["llm", "streaming", "ai"],
+    minutes: 35,
+    summary: "A chat product on top of large language models: streaming tokens, conversations as message trees, GPU serving with continuous batching and KV caches, building a context that fits, routing to cached prefixes, paid vs free tiers under load, token-based rate limits, resumable streams, and cost per message.",
+    tags: ["llm", "streaming", "ai", "gpu", "rate-limiting"],
+    diagram: `User ◄─SSE─► chat service ─► conversations DB (message tree per conversation)
+   chat service ─► context builder (system prompt + summary of old turns + recent turns + memory/files, within budget)
+   ─► LLM gateway (auth, tier queues, tokens-per-minute limits, route by conversationId → replica with cached prefix)
+   ─► inference fleet (continuous batching, paged KV cache, prefix cache) ─tokens─► gateway ─► chat service
+chat service ─► stream buffer (messageId → tokens; client resumes with offset) ─► user
+safety classifiers on input and on streamed output · async jobs for long tasks (files, research, titles, summaries)`,
     sections: [
-      { h: "Design", items: [
-        "Client ↔ chat service over **SSE** for token streaming; messages stored per conversation (partition = conversationId).",
-        "**Context builder**: recent turns + summary of older turns + retrieved memory/files, within the model's window (prompt caching for the stable prefix).",
-        "**LLM gateway**: per-user/tier quotas (TPM), model routing, provider failover, safety classifiers on input and output.",
-        "**Inference fleet**: continuous batching, KV-cache-aware routing, priority queues (paid vs free), autoscaling on queue depth.",
-        "Async jobs for long tasks (file analysis, deep research) with notifications; regenerate/edit creates branches in the conversation tree.",
-      ] },
+      {
+        h: "Requirements & numbers",
+        items: [
+          "Functional: send a message and get a streamed answer; keep conversations with history, titles, edit/regenerate (branches); upload files; share; paid and free tiers with different models and limits.",
+          "Non-functional: **first token in under ~1 s**, then a steady stream; no lost answers; fair service for paying users under load; cost per message small enough for a free tier to exist.",
+          "Scale: tens of millions of daily users; peaks of ~200 requests/s per 100 GPUs in this lesson's model (real fleets are far larger). An answer is ~400 output tokens generated at ~30 tokens/s per conversation, so each one occupies a GPU slot for ~13 s.",
+          "The unit of capacity is **tokens per second per GPU**, not requests per second. Output tokens (decode) are the expensive part; input tokens (prefill) are processed in parallel and are cheaper per token, but long prompts still cost compute and GPU memory.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`POST /conversations/{id}/messages {content, parentId, model}` → `{messageId}`, then `GET /messages/{messageId}/stream` (SSE). Splitting create and stream makes the stream resumable.",
+          "A conversation is a **tree** of messages: editing a prompt or regenerating creates a sibling branch; the UI shows one path. `message(conversationId, messageId, parentId, role, content, model, tokens, createdAt)`, partitioned by conversationId.",
+          "Conversation metadata (title, last activity, summary of older turns, memory) is kept separately for the sidebar and the context builder.",
+          "Usage records per message (input, cached and output tokens) feed quotas and billing.",
+        ],
+      },
+      {
+        h: "Streaming responses",
+        items: [
+          "Generating 400 tokens at 30 tokens/s takes ~13 s. Returning the whole answer at the end means 13 s of spinner; **streaming** shows the first words after ~0.5 s and lets people read while the rest is generated. Same total time, very different experience.",
+          "**Server-sent events** fit: one HTTP response, server → client, events like `{type: delta, text}` and a final `{type: done, usage}`; works through proxies and HTTP/2. WebSockets are an option if the same channel also carries voice or tool interactions.",
+          "Send small batches of tokens (every ~50 ms) rather than one network write per token; flush promptly so proxies don't buffer.",
+          "The key latency metrics are **time to first token** and **inter-token latency**, both at p95, per model and tier.",
+        ],
+      },
+      {
+        h: "Serving on GPUs: batching and the KV cache",
+        items: [
+          "A GPU generates one token for many sequences in the same step, so throughput depends on how many sequences run together (the batch).",
+          "**Static batching** starts a batch together and ends it when its longest answer ends: slots that finished early sit idle, and new requests wait for the next batch. **Continuous batching** (vLLM, TensorRT-LLM, TGI) refills a slot at the next step as soon as a sequence finishes, roughly doubling throughput and cutting first-token waits.",
+          "The **KV cache** stores attention keys and values for every token already processed. It grows with context length and lives in GPU memory, so long prompts mean fewer sequences per GPU. Paged attention allocates it in blocks to avoid fragmentation.",
+          "Capacity planning: tokens/s per GPU at the target latency × GPUs = fleet capacity; compare with peak demand in token-equivalents (output + discounted input). Autoscale on queue depth and GPU utilization, keeping warm headroom because model replicas start slowly.",
+        ],
+      },
+      {
+        h: "Building the context",
+        items: [
+          "The model is stateless: every request must include what it should know. Resending the whole conversation grows cost every turn and eventually overflows the context window.",
+          "The **context builder** assembles, within a token budget: system prompt → user memory/preferences → summary of older turns → the last few turns verbatim → retrieved snippets from uploaded files → the new message.",
+          "Summaries are refreshed asynchronously every N turns (a cheap model call), stored on the conversation.",
+          "Put stable content first (system prompt, memory, summary) so it forms a **cacheable prefix**; put the changing parts last.",
+        ],
+      },
+      {
+        h: "Routing and prompt caching",
+        items: [
+          "If a replica already has a conversation's prefix in its KV/prefix cache, prefill for those tokens is skipped: lower first-token latency and less GPU work.",
+          "Random load balancing scatters a conversation across replicas, so the cache is almost never there. **Route by conversationId** (consistent hashing over replicas of the model), falling back to the least-loaded replica when the preferred one is saturated.",
+          "Provider APIs expose this as prompt caching with discounted cached input tokens; a gateway in front of several providers or regions should keep a conversation sticky too.",
+          "Model routing: small fast models for titles and summaries, the large model for answers; failover to another region or provider when one is unhealthy.",
+        ],
+      },
+      {
+        h: "Tiers, priority and shedding load",
+        items: [
+          "Demand spikes (a launch, a viral moment) outrun GPU capacity, and GPUs can't be added in seconds. With one FIFO queue, everyone waits, including paying customers.",
+          "Give each tier its own queue and serve them by priority or weighted share; **paid traffic is never stuck behind free**.",
+          "Free tier: per-user quotas (messages per few hours), downgrade to a smaller model when busy, and an honest \"at capacity\" message when the queue is too long, rather than letting requests time out after a minute.",
+          "Keep the queue bounded: a request that will wait 60 s is better rejected immediately.",
+        ],
+      },
+      {
+        h: "Rate limits and abuse",
+        items: [
+          "Requests per minute isn't enough: one request with a 30K-token prompt costs as much as dozens of short ones. Limit **tokens per minute** (input + output) as well as requests, per API key, per user and per organization.",
+          "Token buckets in Redis, checked at the gateway before a request reaches the GPU queue; reserve the estimated tokens up front and reconcile with the actual count afterwards.",
+          "Return 429 with `Retry-After` so well-behaved clients back off; detect scripted abuse of the consumer app (many accounts, automation) separately.",
+          "Cap maximum output tokens per request and per tier.",
+        ],
+      },
+      {
+        h: "Resumable generation and reliability",
+        items: [
+          "Mobile connections drop and people refresh. If generation is tied to the HTTP connection, the half-written answer is lost, the GPU work is wasted and the user regenerates, adding load.",
+          "Decouple them: the worker writes tokens to a **stream buffer** keyed by messageId (e.g. a Redis stream); the client reads with an offset and on reconnect resumes from where it was. The completed message is saved to the conversation store.",
+          "If the user really cancels (Stop), propagate cancellation to the inference server to free the slot.",
+          "Make message creation idempotent (client-generated id) so retries don't produce duplicate turns.",
+        ],
+      },
+      {
+        h: "Safety, tools, files and cost",
+        items: [
+          "Safety classifiers check input before generation and the **streamed output** in chunks (they can stop the stream); policy decisions are logged.",
+          "Tools (web search, code execution, image generation) run as separate services the model calls; long tasks (deep research, large file analysis) run as async jobs with progress events and notifications.",
+          "Files: upload to object storage, extract text, chunk and embed for retrieval into the context.",
+          "Cost per message = GPU-seconds × GPU price. The biggest levers are continuous batching, prefix caching, shorter contexts, smaller models for easy tasks, and quantization; track cost per tier and per feature.",
+        ],
+      },
     ],
-    questions: ["How do you stream tokens to 1M concurrent users?", "Free users are starving paid users of GPUs. What do you do?"],
-    staff: ["Reasons about cost per conversation and capacity planning (tokens/s per GPU) as first-class design inputs."],
+    code: {
+      lang: "ts",
+      src: `// Chat service: create the message, generate in the background, stream from a resumable buffer.
+app.post("/conversations/:cid/messages", async (req, res) => {
+  const msgId = req.body.clientMessageId;                        // idempotent retries
+  await conversations.addMessage(req.params.cid, { id: msgId, parentId: req.body.parentId, role: "user", content: req.body.content });
+  const answerId = await conversations.reserveAnswer(req.params.cid, msgId);
+  await limiter.reserve(req.user, estimateTokens(req.body.content) + MAX_OUTPUT);   // tokens/min per user + key
+  generate(req.params.cid, answerId, req.user.tier).catch(log);   // NOT tied to this HTTP request
+  res.json({ answerId });
+});
+
+async function generate(cid: string, answerId: string, tier: Tier) {
+  const prompt = await contextBuilder.build(cid, { budget: 8_000 });   // system + memory + summary + recent turns
+  const replica = gateway.pick(model(tier), { stickyKey: cid });       // reuse the cached prefix
+  let text = "";
+  for await (const delta of replica.generate(prompt, { maxTokens: MAX_OUTPUT, priority: tier })) {
+    text += delta;
+    await redis.xadd(\`stream:\${answerId}\`, "*", "d", delta);        // resumable stream buffer
+  }
+  await redis.xadd(\`stream:\${answerId}\`, "*", "done", "1");
+  await conversations.saveAnswer(cid, answerId, text);
+  await limiter.reconcile(cid, replica.lastUsage);                     // actual tokens used
+}
+
+// SSE: read from the buffer from the client's offset; reconnects continue where they left off
+app.get("/messages/:id/stream", async (req, res) => {
+  res.writeHead(200, { "Content-Type": "text/event-stream" });
+  let from = (req.headers["last-event-id"] as string) ?? "0";
+  for (;;) {
+    const batch = await redis.xread("BLOCK", 15_000, "STREAMS", \`stream:\${req.params.id}\`, from);
+    for (const [id, f] of entries(batch)) {
+      res.write(\`id: \${id}\\ndata: \${JSON.stringify(f)}\\n\\n\`);
+      from = id;
+      if (f.done) return res.end();
+    }
+  }
+});`,
+    },
+    tradeoffs: [
+      ["Return the full answer", "Short, machine-consumed outputs", "Seconds of blank screen"],
+      ["Stream over SSE", "Chat UIs", "Long-lived connections; must flush and resume"],
+      ["Static batching", "Offline jobs with equal lengths", "Idle slots, long first-token waits"],
+      ["Continuous batching", "Interactive serving", "Scheduler complexity; KV memory management"],
+      ["Resend whole history", "Very short chats", "Cost grows every turn; window overflow"],
+      ["Summary + recent turns", "Long conversations", "Summaries lose detail; extra model calls"],
+      ["Random routing", "Stateless backends", "No prefix-cache reuse"],
+      ["Route by conversation", "Prefix caching", "Hot spots; needs overflow fallback"],
+      ["One FIFO queue", "Single tier", "Paid users wait behind free spikes"],
+      ["Tier queues + quotas + shedding", "Mixed free/paid", "Free users see \"at capacity\""],
+    ],
+    questions: [
+      "Design ChatGPT: what happens between pressing Enter and the first word appearing?",
+      "Why stream tokens, and how do you do it over HTTP?",
+      "What limits how many conversations one GPU can serve at once?",
+      "Explain static vs continuous batching and why it matters for latency.",
+      "A conversation is 200 turns long. What do you send to the model?",
+      "How does routing affect prompt caching and cost?",
+      "A viral launch triples free traffic. How do you protect paying users?",
+      "One customer's script sends huge prompts in a loop. How do you rate-limit it?",
+      "The user's phone switches from Wi-Fi to cellular mid-answer. What should happen?",
+      "Estimate the GPU cost of a message and name the three biggest levers to reduce it.",
+    ],
+    staff: [
+      "Plans capacity in tokens/s per GPU and cost per message, and knows decode vs prefill costs.",
+      "Explains continuous batching, KV-cache memory limits and why long contexts reduce concurrency.",
+      "Designs the context builder and prompt layout for caching, and routes for cache locality with overflow fallback.",
+      "Protects paid users with tier queues, token-based limits, bounded queues and graceful degradation.",
+      "Decouples generation from connections (resumable streams, idempotent message creation, cancellation).",
+    ],
   },
   {
     slug: "metrics-monitoring",
     title: "Metrics & Monitoring System",
     level: "Advanced",
-    minutes: 15,
-    summary: "Time-series ingestion, storage compression, downsampling, querying and alerting at millions of samples/sec.",
-    tags: ["time-series", "observability"],
+    minutes: 30,
+    summary: "A Prometheus/Datadog-style platform: labelled time series, pull vs push collection, a buffered ingestion pipeline, compressed time-series storage, cardinality limits, downsampling and retention tiers, fast dashboard queries, alerting that pages once with the cause, and monitoring the monitoring.",
+    tags: ["time-series", "observability", "alerting", "kafka", "compression"],
+    diagram: `Services & exporters ◄─scrape every 15 s─ collectors ─► distributor (series limits, relabel rules)
+   ─► Kafka (partitioned by series hash) ─► ingesters (head block in memory + WAL)
+   ─► 2-hour blocks in object storage ◄─► compactor (merge, downsample to 5m / 1h, apply retention)
+dashboards ─► query frontend (split by day, cache) ─► queriers ─► ingesters (recent) + object storage (history)
+rule evaluator ─► queriers;  alerts ─► Alertmanager (group, inhibit, route) ─► on-call
+Alertmanager ─heartbeat─► watchdog in another region ─► on-call when the heartbeat stops`,
     sections: [
       {
-        h: "Design",
+        h: "Requirements & numbers",
         items: [
-          "Agents push (or Prometheus pull) → ingestion gateway → Kafka → TSDB writers.",
-          "TSDB: series id = metric + labels; **Gorilla compression** (delta-of-delta timestamps, XOR floats).",
-          "Downsample older data (raw 15 d → 1 min 90 d → 1 h 2 y).",
-          "Cardinality limits per tenant — the #1 operational risk.",
-          "Alerting engine evaluates rules on a schedule; dedupe/route via Alertmanager-like service.",
+          "Functional: collect numeric metrics (counters, gauges, histograms) from every service and host; store them; query them for dashboards; evaluate alert rules and notify the right on-call person.",
+          "Non-functional: ingest **millions of samples per second** without losing data; recent data queryable within ~30 s; dashboards load in a second or two; alerts fire within a minute or two of a real problem; the system must be **more available than what it monitors**.",
+          "This lesson's numbers: **10M active series**, each scraped every 15 s → ~667K samples/s; ingest capacity 1.2M samples/s; 15 months of retention.",
+          "Raw storage would be 16 bytes per sample (8-byte timestamp + 8-byte float): 667K × 86,400 × 16 B ≈ **920 GB/day**. Compression and downsampling are not optional.",
+        ],
+      },
+      {
+        h: "Data model & API",
+        items: [
+          "A **series** is a metric name plus a set of labels: `http_requests_total{service=\"checkout\", status=\"500\", region=\"eu-1\"}`. Each unique label combination is a separate series with its own stream of `(timestamp, value)` samples.",
+          "Series ids are a hash of the sorted labels. An **inverted index** maps each `label=value` to the series that have it, so `{service=\"checkout\", status=~\"5..\"}` is an intersection of posting lists.",
+          "Counters only go up (and reset on restart); queries take `rate()` over a window. Histograms are a set of bucket counters from which percentiles are estimated: you can't average p99s across hosts, but you can sum buckets.",
+          "APIs: a write endpoint (remote write, batches of samples), a query API (instant and range queries in a PromQL-like language), and rule and alert management.",
+        ],
+      },
+      {
+        h: "Collection: pull vs push",
+        items: [
+          "**Pull** (Prometheus): collectors scrape each target's `/metrics` endpoint on a schedule found through service discovery. A failed scrape is itself a signal (`up == 0`), targets can't flood you, and you can curl an endpoint to debug it.",
+          "**Push** (StatsD, OpenTelemetry, Datadog agents): clients send to a collector. Needed for short-lived jobs (a batch job that exits before a scrape), clients behind NAT, and serverless functions.",
+          "Most platforms do both: a local agent per host or cluster scrapes nearby targets and **remote-writes** batches to the central pipeline, buffering locally if the pipeline is unreachable.",
+          "Scrape interval is a cost dial: 15 s vs 60 s is 4× the samples. Use 10–15 s for service health and 60 s for slow-moving infrastructure metrics.",
+        ],
+      },
+      {
+        h: "Ingestion pipeline",
+        items: [
+          "Collectors → **distributor** (validate, apply relabel rules and per-tenant limits) → **Kafka**, partitioned by series hash → **ingesters** that own those partitions.",
+          "The log absorbs bursts: an agent reconnecting after a 30-minute partition replays its backlog at many times its normal rate. Written straight to the ingesters, that burst is rejected and samples are dropped; through Kafka it becomes **lag** that drains in minutes.",
+          "Kafka also decouples deploys and failures: ingesters can restart and resume from their committed offset; a new consumer (an anomaly detector, a billing pipeline) can read the same stream.",
+          "Without Kafka, the usual design replicates each write to 3 ingesters (quorum of 2) chosen by a hash ring, so losing one ingester loses no data.",
+        ],
+      },
+      {
+        h: "Storage: head block, WAL and compression",
+        items: [
+          "Ingesters keep the most recent ~2 hours of each series in memory (the **head block**), append each sample to a **write-ahead log** for crash recovery, and every 2 hours cut an immutable block (chunks + index) to object storage.",
+          "**Gorilla compression** (from Facebook's in-memory TSDB): timestamps are stored as **delta-of-deltas**; with a regular 15 s scrape the delta-of-delta is 0, encoded in **one bit**. Values are XORed with the previous value; slowly changing values share most bits, so only the few meaningful bits are stored.",
+          "Result: ~1.37 bytes per sample instead of 16, a ~12× saving: ~80 GB/day instead of ~920 GB for 10M series.",
+          "Head memory is the binding constraint: ~4 KB per active series (chunks, labels, index entries) means 10M series ≈ 40 GB across the ingesters. Memory grows with **active series**, not with samples.",
+        ],
+      },
+      {
+        h: "Cardinality: the number-one risk",
+        items: [
+          "Every distinct label value multiplies the number of series. `http_requests_total` with 50 endpoints × 5 status codes × 300 pods = 75K series. Add `user_id` with 10M users and it's billions.",
+          "A single bad deploy can add tens of millions of series in minutes; ingester memory blows past its limit, ingesters are OOM-killed, replay their WAL, and die again. **Every team** loses data, not just the one that caused it.",
+          "Defences: per-tenant and per-metric **active series limits** enforced at the distributor (new series beyond the limit are rejected with an error the team sees); **relabel rules** that drop or rewrite offending labels; cardinality dashboards per team; CI linting of metric definitions.",
+          "Rule of thumb: labels are for bounded dimensions (service, region, status class). Unbounded values (user ids, request ids, URLs with ids) belong in logs and traces, not metrics.",
+        ],
+      },
+      {
+        h: "Downsampling and retention tiers",
+        items: [
+          "Nobody needs 15-second resolution for a graph of last quarter. The **compactor** merges 2-hour blocks into larger ones and writes **rollups**: 5-minute and 1-hour aggregates (min, max, sum, count per series, so averages and rates still work).",
+          "Typical tiers: raw for 15 days → 5-minute for 90 days → 1-hour for 15 months. A 30-day graph read from 1-hour rollups touches 720 points per series instead of 172,800.",
+          "Retention is applied by deleting whole blocks past their age: cheap, since blocks are immutable.",
+          "Object storage (S3/GCS) makes long retention affordable; ingesters and queriers stay stateless or cache-only for history.",
+        ],
+      },
+      {
+        h: "Querying: fan-out, recording rules and caching",
+        items: [
+          "A **query frontend** splits a long range into day-sized pieces, runs them in parallel on **queriers**, and caches each piece by its step-aligned range, so the next refresh only computes the newest piece.",
+          "Queriers read recent data from ingesters and history from object storage (through a store gateway that caches block indexes), choosing rollups automatically for long ranges.",
+          "**Recording rules** precompute expensive expressions every minute, e.g. `service:request_latency_p99:5m` from thousands of histogram series, and store them as new, low-cardinality series. Dashboards and alerts read those.",
+          "During an incident hundreds of engineers open the same dashboard at once. Raw 30-day queries over hundreds of series scan ~100M samples each and time out exactly when needed; rollups, recording rules and the cache turn that into ~0.4M samples and a sub-second load. Add per-query sample limits to stop one bad query from starving the rest.",
+        ],
+      },
+      {
+        h: "Alerting: rules, durations, grouping and routing",
+        items: [
+          "A rule evaluator runs alert expressions on a schedule (every 15–60 s): `error_rate{service=\"checkout\"} > 0.02 for 1m`. The **`for` duration** requires the condition to hold for consecutive evaluations, filtering one-sample blips; **hysteresis** (fire above 90, resolve below 88) stops alerts flapping around a threshold.",
+          "Prefer alerting on **symptoms users feel** (error rate, latency, SLO burn rate) over causes (CPU, disk). A multi-window burn-rate alert pages when the error budget is being consumed fast enough to matter.",
+          "**Alertmanager** deduplicates alerts from redundant evaluators, **groups** them (by cluster and alert name, so 500 HostDown alerts become one notification), applies **inhibition** (suppress HostDown while NetworkPartition fires for the same cluster), silences during maintenance, and **routes** by team and severity: pages for urgent, tickets for the rest.",
+          "Every page should be actionable and link to a runbook and dashboard. Track pages per on-call shift; noisy alerts get fixed or deleted.",
+        ],
+      },
+      {
+        h: "Monitoring the monitoring",
+        items: [
+          "If monitoring runs in the same region or cluster as production, an outage takes both down: dashboards go blank, no rule evaluates, nobody is paged. **Missing data looks like no problems.**",
+          "**Dead man's switch**: an always-firing `Watchdog` alert is sent continuously to an external service in another region or provider; if it stops arriving, that service pages on-call.",
+          "**Blackbox probes** from outside (other regions, a third-party checker) hit public endpoints and alert independently of internal metrics.",
+          "Alert on absent data (`absent(up{job=\"checkout\"})`), on scrape failures, and on the pipeline itself: ingestion lag, dropped samples, rule evaluation failures, notification failures. Keep a small, separate meta-monitoring stack for this.",
         ],
       },
     ],
-    questions: ["How do you protect the system from a team emitting a userId label?"],
+    code: {
+      lang: "ts",
+      src: `// Distributor: enforce limits before anything reaches storage, then hand off to Kafka.
+async function write(tenant: string, batch: Sample[]) {
+  const accepted: Sample[] = [];
+  for (const s of relabel(batch, rules[tenant])) {            // e.g. drop the user_id label
+    const id = seriesId(s.labels);                             // hash of sorted labels
+    if (!(await activeSeries.has(tenant, id))) {
+      if ((await activeSeries.count(tenant)) >= limits[tenant].maxSeries) {
+        rejected.inc({ tenant, reason: "series_limit" });      // the tenant sees this, others are safe
+        continue;
+      }
+      await activeSeries.add(tenant, id);
+    }
+    accepted.push({ ...s, id });
+  }
+  await kafka.send(accepted.map((s) => ({ key: s.id, value: encode(s) })));   // partition by series
+}
+
+// Rule evaluator: 'for' duration + hysteresis so one blip or a value hovering at the line doesn't page.
+function evaluate(rule: Rule, value: number, now: number) {
+  const st = state.get(rule.name) ?? { pendingSince: null as number | null, firing: false };
+  if (!st.firing) {
+    if (value > rule.fireAbove) {
+      st.pendingSince ??= now;
+      if (now - st.pendingSince >= rule.forMs) { st.firing = true; alertmanager.post(rule.labels, value); }
+    } else st.pendingSince = null;
+  } else if (value < rule.resolveBelow) {                         // e.g. fire above 90, resolve below 88
+    st.firing = false; st.pendingSince = null; alertmanager.resolve(rule.labels);
+  }
+  state.set(rule.name, st);
+}
+
+// Alertmanager route (config): group, inhibit, route by team and severity.
+// route: { group_by: [cluster, alertname], group_wait: 30s, routes: [{ match: { severity: page }, receiver: pagerduty }] }
+// inhibit_rules: [{ source_match: { alertname: NetworkPartition }, target_match_re: { alertname: HostDown|ScrapeFailed }, equal: [cluster] }]`,
+    },
+    tradeoffs: [
+      ["Pull (scrape)", "Long-running services, service discovery", "Short-lived jobs and NAT'd clients need a push gateway"],
+      ["Push (agents / OTLP)", "Batch jobs, serverless, edge", "Clients can flood you; no free up/down signal"],
+      ["Write straight to ingesters", "Small, single-region setups", "Bursts and replays are dropped"],
+      ["Kafka between collectors and storage", "Large, multi-region ingest", "Another system to run; seconds of lag"],
+      ["Raw 16-byte samples", "Nothing at scale", "~12× more storage and I/O"],
+      ["Gorilla-style compression", "Regular scrapes, slowly changing values", "CPU to encode/decode; irregular data compresses worse"],
+      ["Keep raw data forever", "Short retention", "Slow long-range queries, high storage cost"],
+      ["Rollups (5m, 1h) + retention tiers", "Long-range dashboards", "Lose detail; spikes shorter than the rollup are averaged out (keep max)"],
+      ["Alert on every cause (CPU, disk, host down)", "Small fleets", "Alert storms and fatigue"],
+      ["Alert on symptoms / SLO burn, grouped and inhibited", "Production on-call", "Needs good SLOs and dashboards to find the cause"],
+    ],
+    questions: [
+      "Design a metrics platform for 10M active series. Walk through what happens to one sample.",
+      "Pull or push? When would you use each?",
+      "How does a time-series database compress samples so well?",
+      "A team adds a user_id label to a counter. What happens, and how do you prevent it?",
+      "Why put Kafka between the collectors and the storage nodes?",
+      "Dashboards time out during every incident. What do you change?",
+      "What are recording rules and why do they matter?",
+      "Five hundred hosts become unreachable and on-call gets a thousand pages. How do you fix the alerting?",
+      "An alert on CPU > 90% keeps firing and resolving. How do you fix it, and what should you alert on instead?",
+      "The region running your monitoring goes down. How would you find out?",
+    ],
+    staff: [
+      "Sizes ingest, memory and storage from active series, scrape interval and bytes per sample, and knows memory scales with active series.",
+      "Treats cardinality as the main operational risk: per-tenant limits, relabel rules, ownership dashboards and linting.",
+      "Designs storage tiers (head + WAL, immutable blocks in object storage, compaction, rollups, retention) and query paths (splitting, caching, recording rules, query limits).",
+      "Builds alerting around user-facing symptoms and SLO burn, with durations, hysteresis, grouping, inhibition and routing, and measures page quality.",
+      "Makes monitoring independent of what it monitors: separate failure domain, dead man's switch, blackbox probes, absent-data alerts.",
+    ],
   },
   {
     slug: "zero-downtime-db-migration",
@@ -3381,181 +3691,520 @@ async function cutover() {
     slug: "online-schema-change",
     title: "Zero-Downtime Schema Changes (Expand / Contract)",
     level: "Advanced",
-    minutes: 16,
+    minutes: 28,
     summary:
-      "Rename a column, change a type or split a table on a large, busy database without locking it or breaking running code: expand/contract, batched backfills, online DDL tools (gh-ost, pt-osc) and backward-compatible deploys.",
-    tags: ["migration", "schema", "zero-downtime", "ddl"],
+      "Rename a column, change a type or split a table on a large, busy database without locking it or breaking running code: why ALTER TABLE is dangerous, rolling deploys, expand/contract, throttled backfills, verification and flagged read switches, safe contraction, metadata locks and lock timeouts, and online table rewrites with gh-ost.",
+    tags: ["migration", "schema", "zero-downtime", "ddl", "gh-ost"],
+    diagram: `migration CI (lint DDL, lock_timeout) ─► primary DB (users: name + full_name during the change)
+app pods v1 / v2 / v3 ◄─ feature flag (which column to read) ─► primary DB
+backfill worker ─5K-row batches─► primary ─replication─► replicas ─lag─► throttle backfill / gh-ost
+verifier ─chunk checksums (name vs full_name)─► primary
+table rewrite: primary ─binlog─► gh-ost ─copy + apply─► shadow table ─atomic RENAME─► users`,
     sections: [
       {
-        h: "Why a simple ALTER TABLE can take you down",
+        h: "Why schema changes are dangerous",
         items: [
-          "Many DDL operations **lock or rewrite the whole table**. On a 500 GB table that's minutes to hours with writes blocked.",
-          "Even 'fast' DDL needs a brief exclusive lock; if a long-running query holds the table, the ALTER waits, and **every query behind it queues**, which can cause an outage.",
-          "During any rolling deploy, **old and new versions of the code run at the same time**, so the schema must work for both.",
-          "Set a **lock timeout** (e.g. `lock_timeout = '2s'`) on DDL so it fails fast and retries instead of blocking traffic.",
+          "Some DDL **rewrites the whole table** (changing a column type, some defaults, adding a primary key). On a 500 GB table that's minutes to hours, and depending on the engine and algorithm, writes (or everything) are blocked meanwhile.",
+          "Even instant DDL needs a brief **exclusive metadata lock**. If a long query holds a shared lock, the ALTER waits, and **every query behind the ALTER waits too**: a one-millisecond change becomes an outage.",
+          "Breaking changes (rename, drop, change meaning) break the **code that's still running**. During a deploy that's always some of it.",
+          "Replicas replay DDL and big updates too; a change that's fine on the primary can leave replicas minutes behind.",
+        ],
+      },
+      {
+        h: "Old and new code run together",
+        items: [
+          "A rolling deploy replaces pods a few at a time, so for minutes **v1 and v2 serve traffic side by side**. Canaries, multiple regions and rollbacks stretch that to hours or days.",
+          "So every schema change must be compatible with **both the code before and the code after** it. Renaming a column in place breaks every pod that hasn't been updated yet; deploying code first breaks every pod that has.",
+          "The same applies to other consumers of the table: analytics jobs, CDC pipelines, other services reading the same database (one more reason each service should own its data).",
+          "Rule: schema changes and code changes go out as **separate deploys**, ordered so each one works with what's already running.",
         ],
       },
       {
         h: "Expand / contract (parallel change)",
         items: [
           "Example: rename `name` → `full_name`. Never rename in place.",
-          "**Expand**: add `full_name` (nullable, no default rewrite). Deploy code that **writes both** columns and still reads `name`.",
-          "**Backfill**: copy `name` → `full_name` in small batches (e.g. 5K rows, sleep between batches), throttled by replica lag.",
-          "**Switch reads**: deploy code that reads `full_name` (behind a flag), verify, then stop writing `name`.",
-          "**Contract**: after a safe period, drop `name`. Each step is a separate, reversible deploy.",
+          "**Expand**: add `full_name` (nullable, no default, so no rewrite). Nothing reads it yet.",
+          "**Dual write**: deploy v2, which writes both columns and reads `name` (with a flag to read `full_name`).",
+          "**Backfill** existing rows, **verify**, then **switch reads** with the flag.",
+          "**Contract**: deploy v3 that uses only `full_name`, wait a bake period, then drop `name`. Each step is a separate, reversible deploy.",
         ],
       },
       {
-        h: "Online DDL tools for big tables",
+        h: "Backfilling without hurting production",
         items: [
-          "**gh-ost** (GitHub, MySQL): creates a shadow table with the new schema, copies rows in chunks, tails the **binlog** to apply ongoing changes, then does a quick atomic **table rename** at cutover. Throttles on replica lag and can be paused.",
-          "**pt-online-schema-change** (Percona): same idea but uses triggers to capture changes, which adds write load.",
-          "Postgres: many changes are online already (add nullable column, `CREATE INDEX CONCURRENTLY`); add `NOT NULL` as a `CHECK ... NOT VALID` constraint, then `VALIDATE` it separately to avoid a long lock.",
-          "Managed: PlanetScale/Vitess deploy requests, Aurora fast DDL, Spanner schema updates run in the background.",
+          "Never `UPDATE users SET full_name = name` in one statement: it locks rows for its whole duration, bloats undo/WAL, and replicas must replay it serially.",
+          "Walk the primary key in **small batches** (1K–10K rows), each its own short transaction: `UPDATE ... WHERE id > ? AND id <= ? AND full_name IS NULL`.",
+          "**Throttle on replica lag**: pause when lag exceeds ~1 s; also back off on primary CPU and lock waits. Replicas apply changes more slowly than the primary writes them, so primary health alone isn't a safe signal.",
+          "Make it **resumable and idempotent** (checkpoint the last id; re-running is harmless). 50M rows at 120K rows/s is ~7 minutes; 2 billion rows is hours to days, which is fine.",
+        ],
+      },
+      {
+        h: "Verify, then switch reads",
+        items: [
+          "Dual writes must be live on **every** pod before the backfill starts. Otherwise edits made by old code to rows that were already copied never reach the new column, and nobody notices until reads switch.",
+          "Verify with **chunked checksums** (`COUNT`, `SUM(CRC32(...))` per id range) comparing old and new columns, and re-copy mismatched chunks.",
+          "Switch reads with a **feature flag**, ideally a percentage first, comparing results (shadow reads) before going to 100%.",
+          "Rollback at this stage is just flipping the flag back: both columns are still being written.",
+        ],
+      },
+      {
+        h: "Contract: removing the old",
+        items: [
+          "Deploy v3, which uses only the new column, everywhere first. Only then drop the old column: if v2 pods still write `name` when it disappears, every write from them fails.",
+          "Wait a **bake period** (days) before dropping: rolling back to v2 must remain possible, and v2 needs `name`.",
+          "Check that nothing else uses the column: query logs, ORM models, reports, CDC consumers, views.",
+          "Some ORMs select every column or cache the schema at startup; mark the column ignored in the ORM a deploy before dropping it.",
+        ],
+      },
+      {
+        h: "Locks: why a fast ALTER can still cause an outage",
+        items: [
+          "MySQL and Postgres both take a table-level lock for DDL, even for metadata-only changes. Lock requests queue in order: a waiting exclusive request blocks all **later** shared requests, i.e. normal queries.",
+          "So: long transaction or report holds the table → ALTER waits → every new query waits behind the ALTER → connection pools fill → the site is down until the long query ends.",
+          "Fix: run DDL with a **short lock timeout** (`SET lock_timeout = '2s'` in Postgres, `lock_wait_timeout` in MySQL) and retry with backoff. The worst case becomes a 2-second hiccup.",
+          "Also kill or avoid long-running transactions on OLTP tables, and run analytics on replicas or a warehouse.",
+        ],
+      },
+      {
+        h: "Rewriting big tables online",
+        items: [
+          "**gh-ost** (MySQL): creates a shadow table `_users_gho` with the new schema, copies rows in chunks, and tails the **binlog** to apply changes made during the copy. When caught up, it swaps tables with an atomic `RENAME`, which needs only a brief lock.",
+          "It throttles on replica lag and custom checks, can be paused, and lets you choose when to cut over. Because it reads the binlog rather than using triggers, it adds little load to the primary.",
+          "**pt-online-schema-change** does the same with triggers on the original table, which adds write overhead and lock contention.",
+          "Costs: extra disk for a full copy, hours of copying for huge tables, and care with foreign keys (which point at the old table).",
+        ],
+      },
+      {
+        h: "Engine specifics",
+        items: [
+          "**Postgres**: adding a nullable column, or one with a constant default (since v11), is metadata-only. Build indexes with `CREATE INDEX CONCURRENTLY`. Add `NOT NULL` via a `CHECK (col IS NOT NULL) NOT VALID` constraint, then `VALIDATE CONSTRAINT` separately (no long exclusive lock). Changing a column type usually rewrites the table.",
+          "**MySQL InnoDB**: `ALGORITHM=INSTANT` (add column, rename) and `INPLACE` cover many changes, but some still copy the table and block writes; replicas apply DDL serially, causing lag.",
+          "**Managed systems**: Vitess/PlanetScale deploy requests run online schema changes with a revert window; Spanner and CockroachDB run schema changes as background jobs; Aurora has fast DDL for some operations.",
+          "Always state the algorithm and lock explicitly (`ALGORITHM=INSTANT, LOCK=NONE`) so the statement fails instead of silently taking a stronger lock.",
         ],
       },
       {
         h: "Process and guardrails",
         items: [
-          "Migrations run as **separate, reviewed steps** from code deploys, with lint rules that block dangerous DDL (drop column in use, non-concurrent index, type changes).",
-          "Always ship code that tolerates both schemas **before** the schema changes, and contract only after all old code is gone.",
-          "Track migrations per environment; test against a production-sized copy to measure duration.",
+          "Migrations run as **separate, reviewed steps** from code deploys, through a migration runner that records which have run in each environment.",
+          "**Lint** DDL in CI: block non-concurrent index creation, type changes on large tables, column drops still referenced in code, renames, and missing lock timeouts.",
+          "Test on a production-sized copy to measure duration and lock behaviour; schedule big rewrites for low traffic.",
+          "Provide a paved road: a checklist and tooling for expand/contract (dual-write helpers, a throttled backfill framework, checksum verification) so teams don't improvise.",
         ],
       },
     ],
+    code: {
+      lang: "ts",
+      src: `// v2 code: write both columns, read behind a flag.
+async function saveUser(u: User) {
+  await db.query("UPDATE users SET name = ?, full_name = ? WHERE id = ?", [u.fullName, u.fullName, u.id]);
+}
+async function loadUser(id: number) {
+  const row = await db.query("SELECT id, name, full_name FROM users WHERE id = ?", [id]);
+  return { id, fullName: flags.on("read_full_name") ? row.full_name : row.name };
+}
+
+// Backfill: small batches, resumable, throttled on replica lag. Starts only after v2 runs on every pod.
+async function backfill() {
+  let lastId = await checkpoint.get("users_full_name") ?? 0;
+  for (;;) {
+    while ((await replicas.maxLagSeconds()) > 1) await sleep(500);   // replicas, not the primary, set the pace
+    const res = await db.query(
+      "UPDATE users SET full_name = name WHERE id > ? AND id <= ? AND full_name IS NULL",
+      [lastId, lastId + 5_000]);
+    lastId += 5_000;
+    await checkpoint.set("users_full_name", lastId);                // safe to stop and resume
+    if (lastId > (await db.maxId("users"))) break;
+  }
+}
+
+// Verify before switching reads: chunk checksums must match.
+async function verify() {
+  for (const [lo, hi] of ranges("users", 100_000)) {
+    const r = await db.query("SELECT SUM(CRC32(name)) a, SUM(CRC32(full_name)) b FROM users WHERE id BETWEEN ? AND ?", [lo, hi]);
+    if (r.a !== r.b) await recopy(lo, hi);
+  }
+}
+
+// DDL always runs with a short lock timeout and retries, so it can't queue traffic behind it.
+async function runDDL(sql: string) {
+  for (let attempt = 1; ; attempt++) {
+    try { return await db.query("SET SESSION lock_wait_timeout = 2; " + sql); }
+    catch (e) { if (!isLockTimeout(e) || attempt === 20) throw e; await sleep(attempt * 5_000); }
+  }
+}`,
+    },
     tradeoffs: [
-      ["Expand / contract", "Renames, type changes, splitting columns or tables", "Several deploys and temporary duplicate data"],
-      ["Online DDL tool (gh-ost)", "Large MySQL tables needing a rewrite", "Extra disk for the shadow table, long copy time, cutover rename"],
-      ["Native online DDL", "Supported operations (add nullable column, concurrent index)", "Engine-specific rules; some changes still rewrite the table"],
-      ["Direct ALTER in a maintenance window", "Small tables or tolerable downtime", "Locks and downtime; risky on big tables"],
+      ["Rename / change in place", "Tiny tables with all code updated at once", "Breaks whichever code version isn't deployed yet"],
+      ["Expand / contract", "Renames, type changes, splitting columns or tables", "Several deploys, days of calendar time, temporary duplicate data"],
+      ["One big UPDATE backfill", "Small tables", "Long locks, replica lag, huge undo/WAL"],
+      ["Batched, lag-throttled backfill", "Anything large", "Slower; needs checkpointing"],
+      ["Backfill before dual-write", "Nothing", "Rows edited mid-copy go stale silently"],
+      ["Dual-write, then backfill, then verify", "Every column move", "Extra deploy and a verification job"],
+      ["DDL with no lock timeout", "Quiet maintenance windows", "A waiting ALTER queues all traffic"],
+      ["Short lock timeout + retry", "Production DDL", "May take several attempts to get the lock"],
+      ["In-place table rewrite", "Small tables or a maintenance window", "Writes blocked for the whole copy; replicas lag after"],
+      ["Online copy (gh-ost / pt-osc)", "Large MySQL tables needing a rewrite", "Double disk, long copy, cutover and foreign-key care"],
     ],
     questions: [
-      "Rename a column on a 2 billion row table used by 30 services without downtime.",
-      "Why can a 'fast' ALTER TABLE still cause an outage?",
+      "Rename a column on a 2-billion-row table used by 30 services without downtime.",
+      "Why can't you rename a column and deploy the matching code at the same time?",
+      "Walk through expand/contract step by step. Where can you roll back?",
+      "How do you backfill hundreds of millions of rows without hurting production?",
+      "Why must dual writes be live before the backfill starts?",
+      "Why can an instant ALTER TABLE still take the site down? How do you prevent it?",
+      "How does gh-ost apply changes made during the copy, and how does it cut over?",
       "Add a NOT NULL column with a default to a huge Postgres table safely.",
-      "How does gh-ost apply changes that happen during the copy, and how does it cut over?",
+      "When is it safe to drop the old column?",
+      "What guardrails would you build so 200 teams can change schemas safely?",
     ],
     staff: [
-      "Builds a paved road: migration linting, lock timeouts, automatic throttling on replica lag, and a standard expand/contract checklist teams follow.",
+      "Designs every change to be compatible with both the running code and the previous version, and sequences schema and code deploys accordingly.",
+      "Knows the lock behaviour of the engine: which changes are instant, in-place or copying, and how metadata-lock queues cause outages.",
+      "Runs backfills that are batched, resumable, idempotent and throttled on replica lag, and verifies with checksums before switching reads.",
+      "Uses online schema change tools for rewrites and understands their costs (disk, copy time, cutover, foreign keys).",
+      "Builds a paved road: migration linting, lock timeouts, backfill and verification tooling, and an expand/contract checklist teams follow.",
     ],
   },
   {
     slug: "live-resharding",
-    title: "Re-sharding a Live Database (4 → 16 shards)",
+    title: "Re-sharding a Live Database (4 → 8 shards)",
     level: "Staff+",
-    minutes: 18,
+    minutes: 30,
     summary:
-      "Split hot or full shards while traffic keeps flowing: logical vs physical shards, routing tables, copying a key range with CDC catch-up, per-range cutover and avoiding double ownership.",
-    tags: ["sharding", "migration", "zero-downtime", "consistent-hashing"],
+      "Grow a sharded database while traffic keeps flowing: logical vs physical shards (and why hash % N fails), versioned routing, planning moves by size and load, throttled range copies, change-stream catch-up, verification, per-range cutover with fencing, cleanup and rollback, and hot tenants.",
+    tags: ["sharding", "migration", "zero-downtime", "consistent-hashing", "vitess"],
+    diagram: `clients ─► router (caches routing table vN) ─► owner shard for the key's logical shard
+routing table (etcd/ZooKeeper): logical shard → physical shard, versioned ◄─ resharding controller bumps the version
+range move: source shard ─snapshot─► range copier ─► new shard
+            source binlog ─changes for that range─► range copier (catch-up) ─► new shard
+verifier: checksums of the range on source and target
+cutover: pause writes to that range (~200 ms) → apply last changes → routing vN+1 → old owner fences the range → clean up later`,
     sections: [
       {
-        h: "When and why",
+        h: "When and why to reshard",
         items: [
-          "A shard is too **big** (disk, backup time), too **hot** (one celebrity tenant) or you're growing and need more write throughput.",
-          "Re-sharding is a migration of **part** of the data: the same snapshot → catch-up → verify → cutover pattern, but per key range and many times over.",
-          "Plan ahead: **many logical shards** (e.g. 4,096) mapped onto few physical servers. Growth then means moving whole logical shards, not rehashing every key.",
+          "A shard is too **big** (disk near full, backups and restores take hours), too **hot** (CPU or write capacity), or the whole cluster needs more write throughput than its shards can give.",
+          "This lesson's numbers: 4 MySQL shards with 2 TB disks at 85% (6.8 TB total), 32K writes/s against a capacity of 12K writes/s per shard. Splitting to 8 shards brings disk to ~43% and load to ~33%.",
+          "Re-sharding is a live migration of **part** of the data: the snapshot → catch-up → verify → cutover pattern, repeated per key range.",
+          "Start before you're desperate: at 85% disk you have little headroom for copies, and a shard at 100% load can't spare capacity to be copied from.",
         ],
       },
       {
-        h: "Routing",
+        h: "Logical vs physical shards",
         items: [
-          "A **routing table** maps key ranges (or logical shards) → physical shard; it lives in a strongly consistent store (etcd/ZooKeeper) and is cached by routers or clients with a version number.",
-          "With `hash % N`, changing N moves almost every key. With **consistent hashing** or range-based logical shards, adding capacity moves only the affected ranges (~1/N of data).",
-          "Requests carry the routing-table version; a shard that no longer owns a key rejects the request ('moved'), and the client refreshes its table and retries.",
+          "With `shard = hash(key) % N`, changing N changes the home of most keys: 4 → 5 moves **80%** of them. Every shard sends data, the old shards also receive data, and the new function applies to all keys at once, so there's no way to move gradually.",
+          "Doubling (4 → 8) is the one friendly case: each shard splits in two. Any other step is a reshuffle.",
+          "Instead, hash keys into **many logical shards** (Vitess keyspace ranges, Citus shards, Redis Cluster's 16,384 slots; this lesson uses 32) and map logical shards to physical servers. Growing means moving whole logical shards; adding a fifth server moves only the ~20% of data it should get.",
+          "Pick the logical count up front and generously (hundreds to thousands): it's the maximum number of physical shards you can ever have without rehashing.",
         ],
       },
       {
-        h: "Moving one range without downtime",
+        h: "Routing: tables, versions and caches",
         items: [
-          "**Copy**: snapshot the range from the source shard and bulk-load it into the target.",
-          "**Catch up**: stream the source's changes for that range (binlog/WAL filtered by key range) until lag is near zero.",
-          "**Verify**: checksums for the range on both sides.",
-          "**Cutover**: briefly block writes for that range only, apply the last changes, update the routing table, unblock. Other ranges are untouched.",
-          "**Clean up**: after a safety period, delete the moved rows from the source shard (with throttled batches).",
+          "The **routing table** (logical shard → physical shard) lives in a strongly consistent store (etcd, ZooKeeper, a config DB) and carries a **version** that increases with every change.",
+          "Routers (or smart clients, or a proxy like VTGate) cache the table and watch for changes. Caches are never perfectly fresh: some router will route with an old version for a while after every change.",
+          "So the routing protocol must be safe with stale caches: every request carries the version it was routed with, and shards check it (next sections).",
+          "Keep routing off the data path's critical dependencies: if etcd is down, routers keep using their cached table; only moves pause.",
         ],
       },
       {
-        h: "Pitfalls",
+        h: "Planning the moves",
         items: [
-          "**Double ownership**: if two shards both accept writes for a range (stale routers), data diverges. Use routing versions/fencing so the old owner rejects writes after cutover.",
-          "**Cross-shard queries and transactions** get worse as shards multiply; keep related data together via the shard key.",
-          "Copy traffic competes with production; throttle on source latency and replica lag.",
-          "Global secondary indexes and unique constraints across shards need their own migration plan.",
+          "A controller decides which logical shards move where, then runs moves with limited parallelism: here at most one copy per source shard and four in total.",
+          "Balance by **load and size**, not just count. A logical shard holding one big tenant can carry more traffic than ten others; spreading by count can leave the hot one where it was.",
+          "Move the largest benefit first (from the fullest or hottest shard), and leave headroom on targets for the data that's still coming.",
+          "Every move is independent and resumable: the controller records each range's phase (copying, catching up, verifying, cut over, cleaned up), so a crash or a pause loses nothing.",
+        ],
+      },
+      {
+        h: "Copying a range",
+        items: [
+          "Take a consistent **snapshot** of the range (a transaction at a known binlog position, or a backup restored to that position) and bulk-load it into the target, in key order, with indexes built afterwards if that's faster.",
+          "Copy traffic competes with production. Unthrottled, a copy can push the source past capacity and production writes time out. **Throttle on source load** (CPU, latency, replica lag) and back off when the source is busy.",
+          "Better still, copy from a **replica** of the source so the primary only serves production.",
+          "Copy time is the bulk of a move: 0.2 TB at ~270 MB/s is ~15 minutes; the whole 3.4 TB split here takes under two hours with four copies in parallel.",
+        ],
+      },
+      {
+        h: "Catching up from the change stream",
+        items: [
+          "Writes to the range continue while it's being copied. Cutting over straight after the snapshot loses all of them: here ~900K writes per range.",
+          "So the copier also tails the source's **binlog/WAL from the snapshot position**, filtered to the range's keys, and applies the changes to the target until it's only seconds behind.",
+          "Applying changes must be idempotent (upserts by primary key, with the source position recorded) so a restarted copier can replay safely.",
+          "Busy ranges build bigger backlogs: a range taking 10K writes/s needs several minutes of catch-up before it's close enough to cut over.",
+        ],
+      },
+      {
+        h: "Verifying",
+        items: [
+          "Before cutover, compare the range on source and target: row counts and **checksums per key sub-range**, computed at the same binlog position (or repeated until stable).",
+          "Mismatched sub-ranges are re-copied; a range that won't converge doesn't cut over.",
+          "Shadow reads (read both, compare, return the source's answer) catch differences that checksums of raw rows can miss, such as collation or type conversion issues.",
+          "Verification is the last cheap moment to stop: after cutover, the target takes writes and rolling back means moving data again.",
+        ],
+      },
+      {
+        h: "Cutover, one range at a time",
+        items: [
+          "For the moving range only: pause writes (hold them in the router for a few hundred milliseconds), wait for the target to apply the last changes, **bump the routing version** to point the range at the target, and release the held writes.",
+          "Other ranges never notice. A **stop-the-world** cutover of every range together needs a global write freeze while everything drains and every router reloads: minutes of downtime for no benefit.",
+          "**Fencing**: after cutover the old owner rejects writes for that range stamped with an older version (a `MOVED` error with the new version). The router refreshes and retries on the new owner. Without fencing, a stale router keeps writing to the old owner, which accepts the writes, and the two copies diverge.",
+          "Clients see at most a slightly slower request during the pause or a retry.",
+        ],
+      },
+      {
+        h: "Cleanup and rollback",
+        items: [
+          "Keep the old copy for a while after cutover. Optionally keep **reverse replication** (target → source) running so a rollback is just another routing change.",
+          "Then delete the range from the source in throttled batches (or drop it if it's a separate table or file), which is when disk actually frees up.",
+          "Rollback before cutover is trivial (drop the target copy). After cutover, it requires reverse replication or a reverse move.",
+          "Automate abort conditions: source load or replica lag too high, catch-up not converging, verification failing.",
+        ],
+      },
+      {
+        h: "Hot tenants, cross-shard queries and tooling",
+        items: [
+          "Splitting by count doesn't fix a range dominated by one tenant. Options: move that logical shard alone to a **dedicated, larger** shard; split the tenant's data with a composite key (tenant + user); or cache and queue its traffic.",
+          "More shards make cross-shard queries and transactions more common; keep data that's queried together on the same shard via the shard key, and use scatter-gather only for rare queries.",
+          "Global unique constraints and secondary indexes need their own design (a lookup table or a separately sharded index) and their own migration.",
+          "Tooling: Vitess (MoveTables, Reshard workflows), Citus shard rebalancer, MongoDB and CockroachDB range splitting and balancing, DynamoDB's automatic partition splits. Building it yourself is a big project; treat resharding as a routine, automated operation rather than a heroic one-off.",
         ],
       },
     ],
+    code: {
+      lang: "ts",
+      src: `// Controller: move one logical shard from one physical shard to another.
+async function moveRange(l: number, from: Shard, to: Shard) {
+  const pos = await from.replica.snapshotRange(l, to);            // consistent copy at a binlog position
+  await state.set(l, { phase: "catchup", pos });
+  const tail = from.binlog.tail(pos, (row) => logicalShard(row.key) === l);
+  for await (const batch of tail) {
+    await to.applyIdempotent(batch);                                // upsert by PK, record position
+    if (batch.lagSeconds < 2) break;
+  }
+  await state.set(l, { phase: "verify" });
+  if (!(await checksumsMatch(from, to, l))) throw new Abort("range " + l + " differs");
+
+  // Cutover: only this range pauses.
+  await routers.holdWrites(l, { maxMs: 500 });
+  await to.waitApplied(await from.binlog.position());
+  const v = await routing.compareAndSet(l, from.id, to.id);         // version++ in etcd
+  await from.fence(l, v);                                           // reject writes stamped < v
+  await routers.releaseWrites(l);
+  await state.set(l, { phase: "done", cleanupAfter: Date.now() + 2 * HOUR });
+}
+
+// Shard side: refuse stale routing.
+function onWrite(req: Write) {
+  const l = logicalShard(req.key);
+  if (fencedAt.has(l) && req.routingVersion < fencedAt.get(l)!) {
+    throw new Moved(l, routing.current());                          // router refreshes and retries
+  }
+  return storage.apply(req);
+}`,
+    },
     tradeoffs: [
-      ["Pre-split logical shards", "You expect growth (most systems)", "More routing metadata; must pick the count up front"],
-      ["Split shards on demand", "Uneven or unpredictable hotspots", "More complex tooling for splitting ranges live"],
-      ["Managed auto-sharding (DynamoDB, Spanner, CockroachDB)", "You'd rather not operate it", "Less control; hot keys still hurt"],
-      ["Vitess / Citus", "Sharding MySQL / Postgres at scale", "Operational complexity, query limitations"],
+      ["hash(key) % N", "Fixed shard count forever", "Changing N reshuffles most keys at once"],
+      ["Many logical shards → few physical", "Growing systems (most)", "Routing metadata; logical count chosen up front"],
+      ["Copy as fast as possible", "Idle clusters", "Production timeouts on the source"],
+      ["Throttled copy (from a replica)", "Live traffic", "Moves take longer"],
+      ["Snapshot only", "Read-only data", "Writes during the copy are lost"],
+      ["Snapshot + change-stream catch-up + verify", "Live writes", "More tooling; busy ranges catch up slowly"],
+      ["Stop-the-world cutover", "Tiny clusters with a maintenance window", "Global write freeze"],
+      ["Per-range cutover with fencing", "Production", "Version checks on every write path"],
+      ["Balance by count", "Uniform traffic", "Hot ranges stay hot"],
+      ["Balance by load, isolate big tenants", "Skewed traffic", "Uneven data sizes; special-case shards"],
     ],
     questions: [
-      "Your 4-shard MySQL cluster is at 85% disk. Move to 16 shards with zero downtime.",
+      "Your 4-shard MySQL cluster is at 85% disk. Move to 8 shards with zero downtime.",
+      "Why is hash % N a bad way to place keys if you'll ever add shards?",
+      "Why do teams create hundreds or thousands of logical shards on day one?",
+      "How do you copy a range without hurting production traffic?",
+      "What happens to writes made while a range is being copied?",
+      "How do you verify a range before cutting over?",
+      "Walk through a per-range cutover. How long are writes paused, and for whom?",
       "How do you stop a stale router from writing to the old shard after a range moved?",
-      "Why do teams create thousands of logical shards on day one?",
       "One tenant is 40% of traffic on a single shard. What are your options?",
+      "How would you roll back a move after cutover?",
     ],
     staff: [
-      "Builds resharding as a routine, automated operation (Vitess-style) rather than a heroic one-off, with per-range progress, verification and automatic abort.",
+      "Designs placement with logical shards and a versioned routing table from the start, and explains why hash % N fails.",
+      "Runs moves as resumable workflows: throttled snapshot (from a replica), idempotent change-stream catch-up, checksum verification, per-range cutover.",
+      "Makes stale routing safe with versions and fencing, and keeps rollback possible with reverse replication and delayed cleanup.",
+      "Balances by load as well as size, and has a plan for hot tenants, cross-shard queries and global constraints.",
+      "Treats resharding as routine automation (Vitess-style) with progress tracking and automatic abort conditions.",
     ],
   },
   {
     slug: "monolith-to-microservices",
     title: "Monolith to Microservices (Strangler Fig)",
     level: "Staff+",
-    minutes: 17,
+    minutes: 30,
     summary:
-      "Carve services out of a live monolith without a big-bang rewrite: route-by-route strangling at the edge, splitting the shared database, keeping data in sync during the transition, and comparing old and new behaviour in production.",
-    tags: ["migration", "microservices", "strangler-fig", "zero-downtime"],
+      "Carve services out of a live monolith without a big-bang rewrite: deciding whether and where to split, a router in front, parallel runs that find hidden behaviour, ramping and rollback, splitting the shared database, CDC instead of dual writes, sagas instead of shared transactions, and avoiding a distributed monolith.",
+    tags: ["migration", "microservices", "strangler-fig", "zero-downtime", "saga", "cdc"],
+    diagram: `clients ─► edge router (route by path, %, tenant; mirror for parallel run)
+   ├─► monolith ─► monolith DB ─binlog─► CDC ─► orders-svc DB (backfill + sync; reversed after the switch)
+   └─► orders-svc (ramped 1% → 10% → 50% → 100%) ─► its own DB
+parallel-run comparer: mirrored requests to orders-svc, responses diffed against the monolith's
+orders-svc ─► anti-corruption layer ─► monolith (legacy calls, translated model)
+orders-svc ─outbox─► event bus ◄─ inventory / pricing / users events (local read models instead of sync calls)`,
     sections: [
       {
-        h: "Strangler fig: replace piece by piece",
+        h: "Why (and whether) to split",
         items: [
-          "Put a **routing layer** (API gateway / reverse proxy) in front of the monolith. At first it sends 100% of traffic to the monolith.",
-          "Pick a **well-bounded capability** (e.g. notifications, catalog) with clear ownership and few dependencies; build it as a new service.",
-          "Route its endpoints to the new service gradually (by percentage or tenant), keeping the monolith path as fallback.",
-          "Repeat capability by capability. The monolith shrinks until it can be retired, or remains as a smaller core.",
+          "Good reasons: teams blocking each other on one deploy pipeline; parts with very different scaling or reliability needs; a component whose failures take everything down; a part that needs a different technology.",
+          "Bad reasons: fashion, or hoping services will fix a messy codebase. Each service adds a deploy pipeline, on-call, network calls, partial failures and data consistency work.",
+          "Often the right first step is a **modular monolith**: enforce module boundaries (no reaching into other modules' tables or internals) inside one deployable. Extraction then becomes much easier.",
+          "Extraction is a long, incremental migration, not a project with a big launch. Plan for months, with value delivered after each step.",
         ],
       },
       {
-        h: "Splitting the shared database (the hard part)",
+        h: "Finding the seams and choosing the order",
         items: [
-          "The new service must **own its data**. Moving its tables out is a zero-downtime database migration in miniature: backfill + CDC into the service's DB, verify, then switch the owner.",
-          "While both sides need the data, sync it: CDC from the monolith's tables, or the new service publishes events the monolith consumes.",
-          "Replace cross-module **joins** with API calls or locally cached copies (read models) of the other service's data.",
-          "An **anti-corruption layer** translates between the monolith's model and the new service's cleaner model, so legacy concepts don't leak in.",
+          "Split by **business capability** (orders, catalog, payments, notifications), not by technical layer. A good service owns a capability end to end, including its data.",
+          "Map the coupling: which tables each module reads and writes, which modules call which, and which transactions span modules. Tools that analyse SQL logs and call graphs help.",
+          "Start with something **valuable but loosely coupled** (notifications, search, a new feature), to build the platform and the playbook. Leave the most entangled core for later.",
+          "Each extracted capability needs a clear owning team; a service owned by nobody is worse than a module.",
         ],
       },
       {
-        h: "Proving the new service is right",
+        h: "Strangler fig: a router in front",
         items: [
-          "**Parallel run / dark launch**: send requests to both, return the monolith's response, compare results and log differences.",
-          "Shift real traffic gradually with flags; roll back by routing back to the monolith.",
-          "Watch for behaviour hidden in the monolith: side effects in the same transaction (audit rows, emails) that the new service must reproduce.",
+          "Put a **routing layer** (API gateway, reverse proxy, or a facade inside the monolith) in front. Initially it sends everything to the monolith.",
+          "Build the new service for one capability. The router can send its endpoints to the service by **percentage, tenant or user**, keeping the monolith path as a fallback.",
+          "Inside the monolith, calls to the extracted capability go through an interface that can switch between the local module and the remote service (branch by abstraction).",
+          "Repeat per capability. The monolith shrinks until it can be retired, or remains as a smaller core.",
         ],
       },
       {
-        h: "Pitfalls",
+        h: "Proving behaviour: parallel runs",
         items: [
-          "**Distributed monolith**: services that call each other synchronously for every request and must deploy together. Split by business capability and prefer async events.",
-          "Loss of transactions across modules: replace with sagas/outbox where consistency matters.",
-          "Splitting too early or too fine: each service adds on-call, deploys and network hops. Extract where it pays (team autonomy, scaling, failure isolation).",
+          "Old code is full of behaviour nobody wrote down: loyalty points credited in the same transaction, tax rounded a particular way, edge cases for gift cards. A rewrite misses some of it.",
+          "**Parallel run (dark launch)**: mirror real requests to the new service, keep returning the monolith's answer, and **diff the responses** (and side effects). Differences are bugs found with zero customer impact.",
+          "For writes, run the new path against a shadow store, or compare intended side effects (\"would have credited 120 points\") rather than performing them twice.",
+          "Ignore known, intentional differences explicitly (timestamps, new fields) so real mismatches stand out. Only ramp when the mismatch rate is zero for long enough.",
+        ],
+      },
+      {
+        h: "Ramping and rolling back",
+        items: [
+          "Shift live traffic in steps (1% → 10% → 50% → 100%) with a flag in the router, watching per-route error rates, latency and business metrics (orders per minute, conversion).",
+          "Rollback is flipping the flag back: seconds, no deploy. Automate it on SLO breach.",
+          "A **big-bang** switch exposes every hidden gap to 100% of customers at once, and each bug is found by complaints, one after another.",
+          "Rollback after the data has moved only works if the old system's data is still current: keep **reverse sync** (service → monolith) running for a while after the switch.",
+        ],
+      },
+      {
+        h: "Splitting the data",
+        items: [
+          "A service that reads and writes the monolith's tables is not independent: any monolith schema change can break it, both sides contend for locks, and nobody knows who owns the data.",
+          "The service must **own its data**. Moving its tables out is a zero-downtime database migration in miniature: create the service's schema, backfill, keep in sync, verify, then switch the source of truth.",
+          "Other parts of the monolith that need order data then use the service's **API**, or a **read model** fed by its events, instead of joining its tables.",
+          "Cross-module **joins** become API calls or local copies; reports move to a warehouse fed by CDC from every service.",
+        ],
+      },
+      {
+        h: "Keeping data in sync during the transition",
+        items: [
+          "For a while, both the monolith and the service handle orders, so both databases must agree.",
+          "**Dual writes** from application code (write to my DB, then to yours) fail partially: a timeout or deploy between the two writes leaves the copies different, silently. The parallel run then reports data drift as if it were code bugs, and nobody can trust it.",
+          "Use **CDC** (read the monolith's binlog and apply changes to the service's DB) or an **outbox** in the writer's transaction. After the switch, reverse the direction until the old path is retired.",
+          "An **anti-corruption layer** translates between the monolith's model and the service's cleaner one, so legacy concepts (status codes, overloaded columns) don't leak into the new design.",
+        ],
+      },
+      {
+        h: "Replacing transactions with sagas",
+        items: [
+          "In the monolith, \"create order + reserve stock\" was one database transaction. Across two services it can't be.",
+          "Calling inventory synchronously after writing the order fails badly on timeouts: retry and you may reserve twice; give up and the order has no stock.",
+          "**Saga with an outbox**: write the order and an `OrderPlaced` event in one local transaction; inventory consumes it idempotently (keyed by order id) and replies; on failure, a **compensating** step cancels the order and notifies the customer.",
+          "Design states the user can see (`pending`, `confirmed`, `cancelled`) instead of pretending it's still atomic. Keep a reconciliation job that finds and fixes stuck sagas.",
+        ],
+      },
+      {
+        h: "Avoiding the distributed monolith",
+        items: [
+          "If creating an order calls users, pricing, shipping, inventory and payments synchronously, latency is the sum of five calls, availability the product of five, and one slow dependency exhausts the caller's threads: a **cascading failure**.",
+          "Keep the data you need locally: subscribe to other services' events and maintain **read models** (prices, user tiers, shipping zones), accepting seconds of staleness.",
+          "Keep synchronous calls few, with **timeouts, retries with backoff, circuit breakers and bulkheads**, and prefer async commands for anything that can wait.",
+          "Services that must always deploy together, or share a database, or call each other in long chains are a distributed monolith: all the costs of both, none of the benefits.",
+        ],
+      },
+      {
+        h: "Platform, observability and finishing",
+        items: [
+          "Before the second service, invest in the platform: service templates, CI/CD per service, central logging, metrics, **distributed tracing**, service discovery, secrets and an API gateway.",
+          "Contracts: version APIs and event schemas, with consumer-driven contract tests so a provider can't break consumers unknowingly.",
+          "Track the migration like a product: capabilities extracted, traffic share, monolith lines/tables removed, incidents caused.",
+          "Finish: delete the dead monolith code and tables once reverse sync is no longer needed. Half-migrated systems, where both paths live forever, are the most expensive state.",
         ],
       },
     ],
+    code: {
+      lang: "ts",
+      src: `// Edge router: ramp by percentage with a parallel run for the remainder.
+async function routeOrders(req: Request) {
+  const toService = hash(req.userId) % 10_000 < flags.get("orders_svc_share") * 10_000;
+  if (toService) return ordersSvc.handle(req);                        // instant rollback = set share to 0
+  const legacy = await monolith.handle(req);
+  if (flags.on("orders_parallel_run")) {
+    ordersSvc.handle(req, { dryRun: true })                            // mirror; never returned to the user
+      .then((candidate) => diff(legacy, candidate, IGNORED_FIELDS))
+      .then((d) => d && mismatches.record(req.route, d))
+      .catch(() => mismatches.record(req.route, "error"));
+  }
+  return legacy;
+}
+
+// orders-svc: saga via outbox instead of a cross-module transaction.
+async function placeOrder(cmd: PlaceOrder) {
+  await db.tx(async (t) => {
+    await t.insert("orders", { id: cmd.orderId, status: "PENDING", ...cmd });
+    await t.insert("outbox", { topic: "OrderPlaced", key: cmd.orderId, payload: cmd });   // same transaction
+  });
+  return { orderId: cmd.orderId, status: "PENDING" };
+}
+bus.on("StockReserved", (e) => db.update("orders", e.orderId, { status: "CONFIRMED" }));
+bus.on("StockUnavailable", (e) => {                                   // compensation
+  db.update("orders", e.orderId, { status: "CANCELLED" });
+  bus.publish("OrderCancelled", { orderId: e.orderId, reason: "out_of_stock" });
+});
+
+// Prices come from a local read model fed by pricing events, not a synchronous call per order.
+bus.on("PriceChanged", (e) => prices.upsert(e.sku, e.price, e.version));`,
+    },
     tradeoffs: [
-      ["Strangler fig (incremental)", "Live product that can't stop", "Long transition with two systems to run"],
-      ["Big-bang rewrite", "Small systems only", "High risk; usually late and missing hidden behaviour"],
-      ["Modular monolith first", "Unclear boundaries, small team", "Doesn't give independent scaling/deploys yet"],
+      ["Big-bang rewrite + switch", "Small systems only", "Hidden behaviour hits every customer; no easy way back"],
+      ["Strangler fig (router ramp)", "Live products", "Two systems to run for months"],
+      ["Ship without a parallel run", "Simple, well-specified capabilities", "Customers find the differences"],
+      ["Parallel run (mirror + diff)", "Business-critical logic", "Extra load; side effects need care"],
+      ["Service uses the monolith's tables", "A few weeks, as a stepping stone", "Schema changes break it; no clear ownership"],
+      ["Service owns its DB (backfill + CDC)", "Real independence", "Migration work; consumers move to APIs/events"],
+      ["Application dual writes", "Nothing important", "Silent divergence on partial failure"],
+      ["CDC / outbox sync", "Transitions and integration", "Pipeline to operate; seconds of lag"],
+      ["Synchronous call chains", "One or two essential calls", "Latency adds up, availability multiplies down, cascades"],
+      ["Events + local read models + sagas", "Most cross-service needs", "Eventual consistency; more states to design"],
     ],
     questions: [
-      "Extract the payments module from a 10-year-old monolith with one shared database. Where do you start?",
+      "Extract the orders module from a 10-year-old monolith with one shared database. Where do you start?",
+      "How do you decide whether to split a monolith at all?",
+      "How do you find behaviour the old code implements that nobody documented?",
+      "Walk through routing traffic from the monolith to a new service. How do you roll back?",
       "How do you split a table that two modules both write to?",
-      "How do you know the new service behaves exactly like the old code path?",
+      "Why are dual writes dangerous during a migration, and what do you use instead?",
+      "Creating an order and reserving stock used to be one transaction. How does it work across two services?",
+      "The new service calls five others synchronously and one gets slow. What happens, and how do you redesign it?",
+      "After the switch, you need to roll back. What must already be in place?",
+      "What platform capabilities do you need before extracting the second service?",
     ],
     staff: [
-      "Chooses extraction order by business value and coupling, and treats data ownership and observability as prerequisites, not afterthoughts.",
+      "Questions whether to split, prefers a modular monolith first, and chooses extraction order by value and coupling.",
+      "Uses a router ramp with parallel runs and automated rollback, and plans reverse sync so rollback works after the data moves.",
+      "Treats data ownership as the core of the migration: backfill + CDC, APIs and read models instead of shared tables, anti-corruption layers.",
+      "Replaces cross-module transactions with sagas, outboxes and idempotent consumers, with user-visible states and reconciliation.",
+      "Avoids a distributed monolith (sync chains, shared DBs, lockstep deploys) and invests in tracing, contracts and a platform first.",
     ],
   },
 ];

@@ -38,6 +38,11 @@ import { CollabPlayground } from "../playground/Collab";
 import { VideoPlayground } from "../playground/Video";
 import { LivePlayground } from "../playground/Live";
 import { PlacesPlayground } from "../playground/Places";
+import { AssistantPlayground } from "../playground/Assistant";
+import { MonitorPlayground } from "../playground/Monitor";
+import { SchemaPlayground } from "../playground/Schema";
+import { ReshardPlayground } from "../playground/Reshard";
+import { StranglerPlayground } from "../playground/Strangler";
 import { SqlToMongo } from "./sqlToMongo";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
@@ -104,4 +109,9 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "video-pg": { label: "Streaming playground", C: VideoPlayground },
   "comments-pg": { label: "Live comments playground", C: LivePlayground },
   "places-pg": { label: "Nearby search playground", C: PlacesPlayground },
+  "assistant-pg": { label: "Chat assistant playground", C: AssistantPlayground },
+  "monitor-pg": { label: "Metrics playground", C: MonitorPlayground },
+  "schema-pg": { label: "Schema change playground", C: SchemaPlayground },
+  "reshard-pg": { label: "Resharding playground", C: ReshardPlayground },
+  "strangler-pg": { label: "Service extraction playground", C: StranglerPlayground },
 };
