@@ -5,6 +5,7 @@ import { lld } from "./lld";
 import { aiSystemDesign, aiFundamentals } from "./ai";
 import { deepDives } from "./deepdives";
 import { patterns } from "./patterns";
+import { caseStudies } from "./casestudies";
 
 export const tracks: Track[] = [
   {
@@ -38,6 +39,14 @@ export const tracks: Track[] = [
     icon: "🧭",
     blurb: "Real-time updates, contention, multi-step processes, scaling reads and writes, large blobs, long-running tasks: the moves that recur in every interview.",
     topics: patterns,
+  },
+  {
+    id: "case-studies",
+    title: "Engineering Case Studies",
+    short: "Case Studies",
+    icon: "📚",
+    blurb: "How real companies built, scaled and broke systems: Instagram's early stack, Stripe's idempotency keys, Discord's message store, the Dynamo paper and GitLab's backup failure.",
+    topics: caseStudies,
   },
   {
     id: "lld",

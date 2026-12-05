@@ -213,6 +213,16 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
                     </span>
                   ))}
                 </div>
+                {topic.askedAt && topic.askedAt.length > 0 && (
+                  <div className="asked-at" title="Based on publicly shared interview reports">
+                    <span className="asked-label">Often asked at</span>
+                    {topic.askedAt.map((c) => (
+                      <span key={c} className="asked-co">
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="notice">
                   <span className="notice-title">How to use this lesson</span>
                   Read each step, then explain it out loud as if you were in the interview. Use ← → keys to move.

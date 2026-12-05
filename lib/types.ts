@@ -12,6 +12,8 @@ export interface Topic {
   minutes: number;
   summary: string;
   tags: string[];
+  /** Companies where this question is often reported in interviews */
+  askedAt?: string[];
   sections: Section[];
   diagram?: string;
   code?: { lang: string; src: string };

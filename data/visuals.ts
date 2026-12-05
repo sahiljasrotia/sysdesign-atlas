@@ -1368,6 +1368,119 @@ Object.assign(visuals, {
   },
 } as Record<string, VizSpec>);
 
+/* ───────────── Engineering case studies ───────────── */
+Object.assign(visuals, {
+  "case-studies/instagram-early-architecture": {
+    nodes: [
+      "u|iPhone app|client|0,1|Applies filters on the phone, uploads while you type",
+      "cdn|CDN|cdn|0,3|Serves photos from the edge",
+      "lb|Load balancer + nginx|lb|1,1|Spreads requests over identical servers",
+      "app|Django app servers|service|2,1|Stateless; add more to scale",
+      "s3|S3 photo storage|db|1,3|Originals + resized copies, cache-forever keys",
+      "pgb|pgbouncer|lb|3,0|Pools thousands of app connections",
+      "pg|PostgreSQL shards|db|4,0|Thousands of logical shards on a few servers",
+      "map|Shard map|state|4,1|Logical shard → physical server",
+      "ids|next_id() per shard|step|5,0|ms | shard | sequence → 64-bit id",
+      "mc|memcached|cache|3,2|Cached objects",
+      "redis|Redis|cache|4,2|Feeds, sessions, photo → user hashes",
+      "q|Job queue|queue|2,3|Fan-out, notifications, sharing",
+      "w|Workers|worker|3,3|Push photo ids into followers' feeds",
+    ],
+    edges: ["u>lb|API", "u>s3|upload photo", "cdn>u|photos", "s3>cdn", "lb>app", "app>pgb", "pgb>pg", "app>map|lookup", "pg>ids", "app>mc", "app>redis|read feed", "app~>q|enqueue", "q~>w", "w>redis|LPUSH"],
+    flows: [
+      { name: "Post a photo", path: "u>lb>app>pgb>pg" },
+      { name: "Open feed", path: "u>lb>app>redis" },
+      { name: "Fan-out", path: "app>q>w>redis" },
+      { name: "View photo", path: "s3>cdn>u" },
+    ],
+    focus: ["u app pg", "lb app s3 redis", "u lb app", "u s3 cdn", "pgb pg", "pg map", "pg ids", "mc redis", "q w redis", "app pg s3 q"],
+    simFor: [6],
+  },
+  "case-studies/stripe-idempotency": {
+    nodes: [
+      "c|Client|client|0,1|One key per logical operation, jittered retries",
+      "api|API server|service|1,1|Claims key, runs phases",
+      "keys|idempotency_keys|db|2,0|key, params hash, lock, recovery point, response",
+      "db|Charges DB|db|2,1|Same database as the keys",
+      "p1|Phase 1|step|1,2|Create charge → charge_created",
+      "net|Card network|external|3,1|Called with its own idempotency key",
+      "p2|Phase 2|step|2,2|Store result, stage job → finished",
+      "stg|staged_jobs|queue|3,2|Written in the same transaction",
+      "relay|Job relay|worker|4,2|Pushes committed jobs to the queue",
+      "comp|Completer + reaper|monitor|1,0|Finishes stuck requests, deletes old keys",
+    ],
+    edges: ["c>api|POST + Idempotency-Key", "api>keys|INSERT … ON CONFLICT", "api>p1", "p1>db", "p1>net|foreign call", "net>p2", "p2>db", "p2>stg", "stg~>relay", "comp~>keys|scan stuck", "comp>api|resume"],
+    flows: [
+      { name: "First request", path: "c>api>p1>net>p2>stg" },
+      { name: "Retry (replay)", path: "c>api>keys" },
+      { name: "Abandoned request", path: "comp>api>p1" },
+    ],
+    focus: ["c api", "c api keys", "c", "keys db", "p1 p2 keys", "net p1 p2", "comp keys", "stg relay p2", "keys api", "api keys net"],
+    simFor: [0, 2, 5],
+  },
+  "case-studies/discord-messages": {
+    nodes: [
+      "u|Clients|client|0,1|Thousands open the same channel",
+      "api|API servers|service|1,1|",
+      "ds|Data services (Rust)|service|2,1|Routed by channel_id; coalesce identical reads",
+      "mongo|MongoDB (2015)|db|1,0|Indexes outgrew memory",
+      "cass|Cassandra (2017–2022)|db|2,0|177 nodes: tombstones, compaction debt, GC",
+      "scylla|ScyllaDB (2022–)|db|3,1|72 nodes, shard-per-core, no GC",
+      "tbl|messages table|state|3,2|((channel_id, bucket), message_id DESC)",
+      "mig|Rust migrator|worker|3,0|Checkpointed token ranges, ~3.2M msgs/s",
+      "cmp|Read comparison|monitor|4,0|Sample reads to both stores",
+    ],
+    edges: ["u>api", "api>ds|gRPC", "ds>scylla|1 query per hot channel", "scylla>tbl", "mongo~>cass|2017 move", "cass~>mig", "mig~>scylla", "cmp~>cass", "cmp~>scylla"],
+    flows: [
+      { name: "Hot channel read", path: "u>api>ds>scylla>tbl" },
+      { name: "Migration", path: "cass>mig>scylla" },
+    ],
+    focus: ["u api tbl", "mongo", "cass tbl", "cass tbl", "cass", "scylla", "ds api scylla", "mig cmp cass scylla", "scylla ds", "ds tbl scylla"],
+    simFor: [3, 4],
+  },
+  "case-studies/dynamo-paper": {
+    nodes: [
+      "c|Cart service|client|0,1|get / put with context",
+      "lb|Load balancer or partition-aware client|lb|1,1|",
+      "co|Coordinator|service|2,1|First healthy node in the preference list",
+      "a|Replica A|db|3,0|Owner",
+      "b|Replica B|db|3,1|Down: writes go to D with a hint",
+      "cc|Replica C|db|3,2|Owner",
+      "d|Node D (stand-in)|db|4,1|Keeps hinted writes for B",
+      "vc|Vector clocks|state|2,2|Concurrent versions → siblings → app merges",
+      "mk|Merkle-tree sync|monitor|4,0|Compare hashes per key range",
+      "g|Gossip membership|monitor|4,2|Views spread every second",
+    ],
+    edges: ["c>lb", "lb>co", "co>a|W/R", "co>cc|W/R", "co>d|hinted", "d~>b|handoff", "co>vc", "mk~>a", "mk~>cc", "g~>co"],
+    flows: [
+      { name: "Write (W=2)", path: "c>lb>co>a" },
+      { name: "Hinted handoff", path: "co>d>b" },
+    ],
+    focus: ["c co", "c lb co", "co a b cc", "lb co a cc", "co d b", "vc c", "mk a cc", "g co", "co a cc", "co vc"],
+    simFor: [3, 4, 6],
+  },
+  "case-studies/gitlab-2017-outage": {
+    nodes: [
+      "spam|Spam + delete load|client|0,0|",
+      "db1|db1 (primary)|db|1,1|~300 GB wiped by mistake",
+      "db2|db2 (replica)|db|2,1|Lagged, needed re-seeding",
+      "eng|Engineer at night|client|0,2|rm -rf on the wrong host",
+      "dump|Daily pg_dump → S3|worker|2,0|9.2 binaries vs 9.6 server: empty files",
+      "mail|Failure emails|monitor|3,0|Rejected by DMARC",
+      "snap|Disk snapshots|state|3,1|Not enabled for DB servers",
+      "lvm|LVM snapshot (6 h old)|db|2,2|Taken for staging: the saving copy",
+      "rest|Restore (~18 h)|step|3,2|Slow network disks",
+      "fix|Fixes|monitor|4,1|WAL archiving, restore tests, backup alerts, guardrails",
+    ],
+    edges: ["spam>db1|load", "db1~>db2|replication lag", "eng>db1|wrong host", "dump>mail|errors", "db1~>lvm|manual copy", "lvm>rest", "rest>db1|restore", "fix~>dump", "fix~>snap"],
+    flows: [
+      { name: "Incident", path: "spam>db1>db2" },
+      { name: "Recovery", path: "lvm>rest>db1" },
+    ],
+    focus: ["db1 db2 dump snap", "spam db1 db2", "eng db1", "dump mail snap", "lvm", "rest", "db1 lvm", "dump mail snap db2", "fix", "fix rest"],
+  },
+} as Record<string, VizSpec>);
+
 /** Interactive simulators keyed by "trackId/slug". */
 export const widgets: Record<string, string> = {
   "fundamentals/back-of-envelope": "estimate",
@@ -1436,6 +1549,10 @@ export const widgets: Record<string, string> = {
   "hld/metrics-monitoring": "monitor-pg",
   "hld/online-schema-change": "schema-pg",
   "hld/monolith-to-microservices": "strangler-pg",
+  "case-studies/instagram-early-architecture": "idgen-pg",
+  "case-studies/stripe-idempotency": "pay-pg",
+  "case-studies/discord-messages": "cassandra-pg",
+  "case-studies/dynamo-paper": "cassandra-pg",
 };
 
 /** Side-by-side comparison visuals keyed by "trackId/slug" (WIDGETS ids). */

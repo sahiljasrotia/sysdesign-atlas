@@ -8,6 +8,7 @@ export const hld: Topic[] = [
     minutes: 35,
     summary: "Short codes that never collide: counter ranges leased to every server, regional super-ranges, a keyed shuffle + base62, put-if-absent as a safety net, then a cache-first redirect path, analytics and abuse controls.",
     tags: ["id-generation", "multi-region", "base62", "cache", "read-heavy"],
+    askedAt: ["Google", "Amazon", "Microsoft", "Meta"],
     diagram: `Client ──► CDN / edge ──► Shortener API (each region) ──► Redis (code → url)
                                    │  holds an ID block in memory     │ miss
                                    │                                  ▼
@@ -209,6 +210,7 @@ async function createLink(longUrl: string, ownerId: string) {
     minutes: 35,
     summary: "How a post reaches millions of feeds: fan-out on write step by step, fan-out on read and its tail latency, the hybrid rule for celebrities and inactive users, what the feed cache stores, cursor pagination, the ranking funnel, and what breaks when workers crash, cache shards die or one key gets hot.",
     tags: ["fan-out", "ranking", "timeline", "redis", "pagination"],
+    askedAt: ["Meta", "X / Twitter", "LinkedIn", "Amazon"],
     diagram: `Author ─► Post service ─► Posts DB (post_id is time-sortable) + author timeline user_posts:{author}
                      └─► Kafka "post.created" ─► Fan-out workers ─► Graph: followers of author (pages of 1,000)
                                                          └─► ZADD feed:{follower} <time> <post_id>, trim to 800
@@ -394,6 +396,7 @@ async function getFeed(me: string, cursor?: { score: number; id: string }) {
     minutes: 35,
     summary: "How a message actually travels: WebSocket gateways and a connection registry, per-conversation sequence numbers, acks + retries + dedupe, offline push and sync from lastSeq, multi-device, group fan-out, gateway crashes and reconnect storms, presence.",
     tags: ["websocket", "real-time", "ordering", "delivery", "fan-out"],
+    askedAt: ["Meta", "Amazon", "Microsoft", "Slack"],
     diagram: `Alice's phone ◄─WS─► Gateway 1 ─┐                      ┌─► Gateway 2 ◄─WS─► Bob's phone
                                  ▼                      │
                           Chat service ── seq++ ──► Messages (partition = conversationId, sort = seq)
@@ -579,6 +582,7 @@ function onMessage(local: LocalStore, msg: Msg) {
     minutes: 35,
     summary: "How driver locations flow into an in-memory geo index, how a nearby search walks H3/geohash cells, how dispatch offers a ride and makes sure no driver is assigned twice, plus offer timeouts, ghost drivers, index failures, batch matching, surge and live trip tracking.",
     tags: ["geospatial", "matching", "real-time", "locking", "state-machine"],
+    askedAt: ["Uber", "Lyft", "Grab", "Amazon"],
     diagram: `Driver app ─ GPS every 4 s ─► Location service ─► Geo index (in memory, cells → drivers, sharded by city)
                                         └─► Kafka (locations) ─► Surge (supply / demand per cell) · Trip tracking
 Rider app ─► Dispatch ─► nearby search (cell + rings) ─► rank by ETA ─► offer to driver
@@ -753,6 +757,7 @@ async function dispatch(ride: Ride): Promise<Offer | null> {
     minutes: 35,
     summary: "From a creator's upload to smooth playback for millions: resumable uploads, transcoding as a DAG of chunk tasks, bitrate ladders, segments and manifests, adaptive bitrate in the player, CDN edges, shields and request collapsing for premieres, the long tail and pre-positioning, view tracking, DRM and the cost of it all.",
     tags: ["cdn", "media", "abr", "transcoding", "pipeline"],
+    askedAt: ["Netflix", "Google", "Amazon", "Meta"],
     diagram: `Upload: creator ─► presigned, resumable multipart upload ─► raw bucket ─► orchestrator
    ─► split at keyframes into 30 s chunks ─► DAG: chunk × rendition encode tasks on a worker fleet (retry per task)
    ─► package HLS/DASH: 2–6 s segments per rendition + manifests ─► renditions bucket (the origin) ─► metadata: "published"
@@ -922,6 +927,7 @@ async function fill(player: Player) {
     minutes: 35,
     summary: "How a notification gets from an internal service to a phone exactly once and on time: the pipeline step by step, priority lanes so OTPs never wait behind campaigns, provider rate limits and retries with backoff, failover with circuit breakers, idempotency, preferences and quiet hours, collapsing noisy events, campaign fan-out with a kill switch, and delivery tracking.",
     tags: ["async", "queue", "fan-out", "rate-limit", "idempotency"],
+    askedAt: ["Amazon", "Meta", "Uber", "Microsoft"],
     diagram: `Services ─► Notification API (validate, Idempotency-Key, persist) ─► Kafka "notify.requested"
           ─► Router: prefs + opt-outs, quiet hours (user's timezone), frequency caps, collapse window, render template
           ─► lanes: [transactional: OTP, receipts]  [social]  [bulk: campaigns]   (separate queues + worker pools)
@@ -1092,6 +1098,7 @@ async function handle(msg: { id: string; channel: "sms" | "push" | "email"; camp
     minutes: 40,
     summary: "How money moves without being lost or taken twice: idempotency keys from client to PSP, a guarded payment state machine, what to do when the PSP times out, webhooks that arrive late, twice or out of order, a double-entry ledger written atomically, crash recovery and nightly reconciliation.",
     tags: ["payments", "ledger", "idempotency", "state-machine", "reconciliation"],
+    askedAt: ["Stripe", "PayPal", "Amazon", "Uber"],
     diagram: `Checkout ─(Idempotency-Key)─► Payment service ─► idempotency table (key → request hash, result)
                                     │  payments: created → processing → captured | failed | unknown → refunded
                                     ├─► PSP (Stripe / Adyen), SAME key on every retry ─► card network ─► issuing bank
@@ -1281,6 +1288,7 @@ async function capture(p: Payment, chargeId: string) {
     minutes: 35,
     summary: "How suggestions appear within one keystroke: a trie that stores the top K completions at every node, the offline pipeline that builds it from query logs, sharding by measured traffic, debouncing and caching that cut requests by two thirds, a streaming path for breaking trends with decay, ranking, and the filters and rollbacks that keep bad suggestions out.",
     tags: ["trie", "search", "low-latency", "streaming", "caching"],
+    askedAt: ["Google", "Amazon", "Meta", "LinkedIn"],
     diagram: `Browser: debounce 150 ms, cancel stale requests, cache short prefixes ─► CDN (prefixes of 1–2 chars, TTL minutes)
    ─► Suggest service (in memory) ─► trie shard for this prefix: walk prefix → read precomputed top-K
                                   └► merge trending top-K (Redis, updated every minute) ─► filter blocklist ─► re-rank ─► top 5
@@ -1456,6 +1464,7 @@ function updateTrend(trend: Map<string, number>, spikes: Map<string, number>) {
     minutes: 35,
     summary: "How to fetch a billion pages a week without hurting anyone: the crawl loop step by step, a URL frontier with priority queues in front and one polite queue per host behind, robots.txt, async DNS and fetching, URL normalisation and a seen-set (exact or Bloom), SimHash for near-duplicate content, crawler traps, partitioning by host, and recrawling by change rate.",
     tags: ["crawler", "bloom-filter", "queue", "politeness", "simhash"],
+    askedAt: ["Google", "Meta", "Amazon", "OpenAI"],
     diagram: `Seeds ─► URL frontier: front queues by priority ─► back queues, one per host, + heap of "next allowed time"
         ─► fetchers (async I/O, thousands of connections) ─► DNS cache ─► robots.txt cache (per host, 24 h)
         ─► page store (S3: raw HTML, compressed) + metadata (URL, fetch time, status, checksum, SimHash)
@@ -1640,6 +1649,7 @@ function normalise(raw: string, base: string): string | null {
     minutes: 35,
     summary: "Run millions of one-off and cron jobs on time, exactly when they're due and (effectively) once: time-bucketed storage instead of table scans, a two-tier dispatcher, shard ownership with leases and fencing tokens, worker claims with leases and heartbeats, idempotent handlers, retries with backoff and a DLQ, recurring jobs and misfires, the top-of-the-hour herd, and fairness between tenants.",
     tags: ["scheduler", "leases", "fencing", "queue", "idempotency"],
+    askedAt: ["Amazon", "Google", "Uber", "Airbnb"],
     diagram: `Job API ─► Jobs DB (definitions) + Executions table, partitioned by due-time bucket (minute) and shard
 Dispatchers: each owns shards via an etcd lease (with a fencing token)
    every second: load executions due in the next minutes into an in-memory timing wheel
@@ -1825,6 +1835,7 @@ setInterval(() => db.exec(
     minutes: 35,
     summary: "Many people typing in the same document at once and every screen ending up identical: why saving whole documents loses edits, how operational transformation fixes concurrent positions, how CRDTs avoid transformation with unique ids, one session server per document, op logs and snapshots, offline editing, presence, and serving thousands of viewers.",
     tags: ["ot", "crdt", "real-time", "websocket", "consistency"],
+    askedAt: ["Google", "Microsoft", "Atlassian", "Figma"],
     diagram: `Editors ◄─WebSocket─► gateway (route by docId) ─► doc session server (one owner per doc, holds an etcd lease)
    client: apply locally at once ─► send {ops, baseRev} (one batch in flight) ─► transform incoming ops vs own pending ops
    server: transform op against ops since baseRev ─► append to op log (durable) ─► ack sender, broadcast to others
@@ -1992,6 +2003,7 @@ function onRemote(remote: Op[]) {
     minutes: 35,
     summary: "How a seat goes from free to held to sold without ever being sold twice: conditional updates, hold expiry, confirming only while the hold is still yours, a virtual waiting room for on-sale spikes, all-or-nothing group holds, per-user limits and the races between payment and expiry.",
     tags: ["concurrency", "inventory", "flash-sale", "locking", "waiting-room"],
+    askedAt: ["Amazon", "Meta", "Microsoft", "Uber"],
     diagram: `Fans ─► Virtual waiting room (queue, admits N/s) ─► Booking API
                                                          ├─► Seat map (cached, may be ~1 s stale)
                                                          ├─► HOLD: UPDATE seats SET held_by=?, hold_id=?, expires=now()+10m WHERE id IN (…) AND status='free'
@@ -2161,6 +2173,7 @@ async function confirm(holdId: string, orderId: string, seatCount: number, payme
     summary:
       "Stream a live match to tens of millions of concurrent viewers whose numbers jump 2–3× within a minute at the toss, a wicket or the last over. Ingest redundancy, ABR packaging, multi-CDN, origin shielding, join-path protection and graceful degradation.",
     tags: ["live-video", "cdn", "spikes", "multi-cdn", "hls"],
+    askedAt: ["Netflix", "Amazon", "Disney+ Hotstar", "Google"],
     sections: [
       {
         h: "Requirements & numbers",
@@ -2289,6 +2302,7 @@ async function confirm(holdId: string, orderId: string, seatCount: number, payme
     minutes: 35,
     summary: "Store files once and keep every device in sync: an upload step by step, fixed vs content-defined chunking, resumable uploads straight to blob storage, dedup and delta sync, a metadata database sharded by namespace with a per-namespace journal, long-poll change notifications and cursors, conflicts without lost edits, shared folders, and garbage collection that never deletes a block a commit still needs.",
     tags: ["blob-storage", "sync", "chunking", "dedup", "metadata"],
+    askedAt: ["Dropbox", "Google", "Microsoft", "Amazon"],
     diagram: `Device client: watch folder ─► split changed file into blocks (content-defined, ~4 MB) ─► SHA-256 per block
    ─► Metadata API: "which of these hashes do you lack?" ─► presigned PUT of missing blocks straight to the block store (S3)
    ─► commit(path, parentRev, blocklist) ─► Metadata DB (sharded by namespace): file row + journal entry (ns, seq)
@@ -2462,6 +2476,7 @@ async function sync(path: string, buf: Uint8Array, parentRev: number) {
     minutes: 35,
     summary: "The 100 most-viewed videos of the last hour, updated every minute, at a million views a second: why a counter per video in a database fails, pre-aggregating in a stream, partitioning by video so per-partition top-K merges exactly, salting hot keys with a two-stage merge, sliding windows from minute buckets, Count-Min sketches when exact counts don't fit, precomputed leaderboards, and keeping bots out.",
     tags: ["streaming", "count-min", "heavy-hitters", "kafka", "windowing"],
+    askedAt: ["Amazon", "Meta", "Google", "X / Twitter"],
     diagram: `View events (1M/s) ─► Kafka topic "views", partitioned by videoId (hot videos salted: videoId#0..7)
    ─► stream counters (one per partition): in-memory counts per (video, minute), dedupe per viewer
         ─► every minute: window count = sum of the last 60 minute buckets (add newest, subtract expired)
@@ -2637,6 +2652,7 @@ function merge(locals: [number, string][][], k: number) {
     minutes: 35,
     summary: "Count ad clicks per ad per minute for dashboards and billing at 10K+ clicks/s: logging the click before the redirect, event-time windows with watermarks and late updates, dedupe by clickId, exactly-once with checkpoints and idempotent sinks, hot ads, fraud filtering and the batch reconciliation that produces the invoice.",
     tags: ["streaming", "flink", "exactly-once", "watermarks", "olap"],
+    askedAt: ["Meta", "Google", "Amazon", "Pinterest"],
     diagram: `User clicks ad ─► click/redirect service: validate signed impression, log {clickId, adId, ts} to Kafka, then 302 to advertiser
 Kafka "clicks" (partitioned by adId, hot ads salted, retained 7 days) ─► raw click lake (S3, by hour)
    ─► stream aggregator (Flink): dedupe by clickId ─► fraud filter ─► 1-minute event-time windows per ad
@@ -2805,6 +2821,7 @@ env.enableCheckpointing(30_000, CheckpointingMode.EXACTLY_ONCE);   // state + Ka
     minutes: 30,
     summary: "Comments on a live video reaching millions of viewers within a second: why polling melts the database, server-sent events, storing then publishing once per video, routing viewers so each comment touches few servers, sampling and batching for giant streams, reconnects without gaps or storms, and spam.",
     tags: ["real-time", "fan-out", "sse", "pub-sub", "websocket"],
+    askedAt: ["Meta", "Google", "Amazon", "Twitch"],
     diagram: `Commenter ─POST─► comment service (auth, per-account rate limit) ─► comments DB (videoId#minute#shard)
                                          └─► recent buffer per video (last ~1,000, Redis) ─► publish to channel "video:{id}"
 big streams: sampler/ranker subscribes to the raw channel, publishes ~10/s in 4 batches/s to "video:{id}:sampled"
@@ -2978,6 +2995,7 @@ function connect() {
     minutes: 30,
     summary: "\"Pizza near me, open now, good reviews\": why search doesn't belong on the primary database, geo indexes, choosing a radius that works downtown and in the suburbs, ranking that doesn't trust one 5-star review, opening hours across time zones, keeping the index fresh with CDC, correct rating aggregates, and caching by location cell.",
     tags: ["geospatial", "search", "read-heavy", "cdc", "ranking"],
+    askedAt: ["Yelp", "Uber", "Google", "DoorDash"],
     diagram: `User ─► search API ─► cache (geohash cell, query, filters) ─miss─► search index (geo_point + text + hours)
           adaptive radius: 0.5 → 1 → 2 → 4 km until ≥ N results · ranker: relevance + Bayesian rating − distance
 Owner ─► business service ─► primary DB (businesses)    Reviewer ─► review service ─► primary DB (reviews + sum/count, one txn)
@@ -3156,6 +3174,7 @@ await db.tx(async (t) => {
     minutes: 35,
     summary: "A chat product on top of large language models: streaming tokens, conversations as message trees, GPU serving with continuous batching and KV caches, building a context that fits, routing to cached prefixes, paid vs free tiers under load, token-based rate limits, resumable streams, and cost per message.",
     tags: ["llm", "streaming", "ai", "gpu", "rate-limiting"],
+    askedAt: ["OpenAI", "Google", "Meta", "Microsoft"],
     diagram: `User ◄─SSE─► chat service ─► conversations DB (message tree per conversation)
    chat service ─► context builder (system prompt + summary of old turns + recent turns + memory/files, within budget)
    ─► LLM gateway (auth, tier queues, tokens-per-minute limits, route by conversationId → replica with cached prefix)
@@ -3332,6 +3351,7 @@ app.get("/messages/:id/stream", async (req, res) => {
     minutes: 30,
     summary: "A Prometheus/Datadog-style platform: labelled time series, pull vs push collection, a buffered ingestion pipeline, compressed time-series storage, cardinality limits, downsampling and retention tiers, fast dashboard queries, alerting that pages once with the cause, and monitoring the monitoring.",
     tags: ["time-series", "observability", "alerting", "kafka", "compression"],
+    askedAt: ["Datadog", "Google", "Amazon", "Meta"],
     diagram: `Services & exporters ◄─scrape every 15 s─ collectors ─► distributor (series limits, relabel rules)
    ─► Kafka (partitioned by series hash) ─► ingesters (head block in memory + WAL)
    ─► 2-hour blocks in object storage ◄─► compactor (merge, downsample to 5m / 1h, apply retention)
@@ -3507,6 +3527,7 @@ function evaluate(rule: Rule, value: number, now: number) {
     summary:
       "Move a live system from one database to another, including a different kind of database such as MySQL → MongoDB, with no failed requests and no lost data: data-model translation, snapshot + backfill, CDC sync, verification and shadow reads, gradual read cutover, a drained write cutover and a reversible rollback window.",
     tags: ["migration", "cdc", "zero-downtime", "mysql", "mongodb", "cutover"],
+    askedAt: ["Stripe", "Shopify", "Uber", "Amazon"],
     sections: [
       {
         h: "Requirements & what 'zero downtime' means",
@@ -3695,6 +3716,7 @@ async function cutover() {
     summary:
       "Rename a column, change a type or split a table on a large, busy database without locking it or breaking running code: why ALTER TABLE is dangerous, rolling deploys, expand/contract, throttled backfills, verification and flagged read switches, safe contraction, metadata locks and lock timeouts, and online table rewrites with gh-ost.",
     tags: ["migration", "schema", "zero-downtime", "ddl", "gh-ost"],
+    askedAt: ["GitHub", "Shopify", "Stripe", "Meta"],
     diagram: `migration CI (lint DDL, lock_timeout) ─► primary DB (users: name + full_name during the change)
 app pods v1 / v2 / v3 ◄─ feature flag (which column to read) ─► primary DB
 backfill worker ─5K-row batches─► primary ─replication─► replicas ─lag─► throttle backfill / gh-ost
@@ -3874,6 +3896,7 @@ async function runDDL(sql: string) {
     summary:
       "Grow a sharded database while traffic keeps flowing: logical vs physical shards (and why hash % N fails), versioned routing, planning moves by size and load, throttled range copies, change-stream catch-up, verification, per-range cutover with fencing, cleanup and rollback, and hot tenants.",
     tags: ["sharding", "migration", "zero-downtime", "consistent-hashing", "vitess"],
+    askedAt: ["Uber", "Stripe", "Pinterest", "Amazon"],
     diagram: `clients ─► router (caches routing table vN) ─► owner shard for the key's logical shard
 routing table (etcd/ZooKeeper): logical shard → physical shard, versioned ◄─ resharding controller bumps the version
 range move: source shard ─snapshot─► range copier ─► new shard
@@ -4044,6 +4067,7 @@ function onWrite(req: Write) {
     summary:
       "Carve services out of a live monolith without a big-bang rewrite: deciding whether and where to split, a router in front, parallel runs that find hidden behaviour, ramping and rollback, splitting the shared database, CDC instead of dual writes, sagas instead of shared transactions, and avoiding a distributed monolith.",
     tags: ["migration", "microservices", "strangler-fig", "zero-downtime", "saga", "cdc"],
+    askedAt: ["Amazon", "Uber", "Netflix", "Shopify"],
     diagram: `clients ─► edge router (route by path, %, tenant; mirror for parallel run)
    ├─► monolith ─► monolith DB ─binlog─► CDC ─► orders-svc DB (backfill + sync; reversed after the switch)
    └─► orders-svc (ramped 1% → 10% → 50% → 100%) ─► its own DB

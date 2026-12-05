@@ -131,6 +131,9 @@ strong, .strong { font-weight: 650; }
 .dot-done { color: var(--ok); background: var(--ok-soft); border-radius: 999px; padding: 0 8px; font-size: 0.8rem; font-weight: 700; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
 .tag { font-size: 0.75rem; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: var(--panel-2); }
+.asked-at { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.asked-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-right: 2px; }
+.asked-co { font-size: 0.75rem; font-weight: 600; padding: 2px 9px; border-radius: 6px; color: var(--t, var(--text)); background: var(--t-soft, var(--panel-2)); border: 1px solid color-mix(in srgb, var(--t, var(--border)) 35%, transparent); }
 .chip { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
 .level { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 999px; }
 .level-Core { background: var(--ok-soft); color: var(--ok); }
