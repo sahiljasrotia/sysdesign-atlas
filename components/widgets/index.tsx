@@ -22,6 +22,10 @@ import { LiveStreamPlayground } from "../playground/LiveStream";
 import { MigrationPlayground } from "../playground/Migration";
 import { LbLayers, CacheCompare, StorageCompare, QueueLogCompare, ApiCompare, FanoutCompare, TxnCompare, IdGenCompare } from "./compare";
 import { IdGenPlayground } from "../playground/IdGen";
+import { ChatPlayground } from "../playground/Chat";
+import { RidePlayground } from "../playground/Ride";
+import { TicketPlayground } from "../playground/Ticket";
+import { PayPlayground } from "../playground/Pay";
 import { SqlToMongo } from "./sqlToMongo";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
@@ -72,4 +76,8 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "cmp-sql-mongo": { label: "MySQL rows → MongoDB documents", C: SqlToMongo },
   "idgen-pg": { label: "ID allocation playground", C: IdGenPlayground },
   "cmp-idgen": { label: "ID generation compared", C: IdGenCompare },
+  "chat-pg": { label: "Message delivery playground", C: ChatPlayground },
+  "ride-pg": { label: "Dispatch playground", C: RidePlayground },
+  "ticket-pg": { label: "Seat contention playground", C: TicketPlayground },
+  "pay-pg": { label: "Payments playground", C: PayPlayground },
 };

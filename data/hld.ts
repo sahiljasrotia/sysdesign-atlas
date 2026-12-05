@@ -237,61 +237,362 @@ Read: Feed Service ─► merge(user feed cache, pull celebrity posts) ─► Ra
   },
   {
     slug: "chat-system",
-    title: "Real-time Chat / Messaging",
+    title: "Real-time Chat / Messaging (WhatsApp, Slack)",
     level: "Advanced",
-    minutes: 20,
-    summary: "WebSocket gateways, message ordering, delivery receipts, offline sync, group chat fan-out and presence.",
-    tags: ["websocket", "real-time", "ordering"],
-    diagram: `Client ◄─WS─► Gateway (conn registry: userId→gatewayId in Redis)
-                 │
-                 ▼
-           Chat Service ──► Message store (Cassandra: partition=conversationId, cluster=msgSeq)
-                 │
-                 ├──► Router ──► recipient's Gateway ──► push to device
-                 └──► Push notif service (APNs/FCM) if offline`,
+    minutes: 35,
+    summary: "How a message actually travels: WebSocket gateways and a connection registry, per-conversation sequence numbers, acks + retries + dedupe, offline push and sync from lastSeq, multi-device, group fan-out, gateway crashes and reconnect storms, presence.",
+    tags: ["websocket", "real-time", "ordering", "delivery", "fan-out"],
+    diagram: `Alice's phone ◄─WS─► Gateway 1 ─┐                      ┌─► Gateway 2 ◄─WS─► Bob's phone
+                                 ▼                      │
+                          Chat service ── seq++ ──► Messages (partition = conversationId, sort = seq)
+                                 │
+                                 ├──► Session registry (deviceId → gateway, TTL from heartbeats)
+                                 ├──► route to each recipient device's gateway
+                                 └──► Push (APNs / FCM) for devices with no live connection`,
     sections: [
       {
-        h: "Key design decisions",
+        h: "Requirements & numbers",
         items: [
-          "Persistent connections on **stateless-ish gateways**; a session registry maps user→gateway.",
-          "Per-conversation **monotonic sequence number** for ordering; client dedupes by clientMsgId.",
-          "Delivery states: sent → delivered → read, acked back through the same path.",
-          "Offline: device sync by `lastSeenSeq` per conversation; push notification to wake.",
-          "Group chat: fan-out on write for small groups; for large channels, fan-out on read.",
-          "Presence: heartbeats with TTL in Redis; publish changes only to interested friends (lazy).",
-          "E2E encryption (Signal protocol) means server only routes ciphertext; multi-device complicates key management.",
+          "Functional: 1:1 and group chats (up to ~1,000 members; huge channels are a separate design), sent / delivered / read receipts, offline delivery, history on every device a user logs into, online presence and typing indicators.",
+          "Non-functional: a message reaches an online recipient in **< 200 ms** p99, is **never lost** once the sender sees ✓, appears **once** (no duplicates) and **in the same order** for everyone in the conversation.",
+          "Scale: 500M daily users, ~**50M concurrent connections** at peak, 40B messages/day ≈ **460K messages/s** average and ~1.5M/s at peak. Each message is ~100 B of text plus metadata ≈ 4 TB/day.",
+          "A gateway box holds ~**100K–500K idle WebSockets** (memory per connection is ~10–30 KB with TLS), so 50M connections need a few hundred gateway machines.",
+          "The hard parts aren't storage. They are: finding which machine a recipient is connected to, keeping order, not losing or duplicating messages when anything in the path fails, and surviving a gateway with 300K connections dying.",
+        ],
+      },
+      {
+        h: "Connections, API & data model",
+        items: [
+          "Clients keep one **WebSocket** (or MQTT on mobile) to a **gateway**. The gateway only handles connections: TLS, auth, heartbeats, framing. Business logic lives in a separate **chat service**, so gateways can be restarted without losing messages.",
+          "Client → server frames: `send {clientMsgId, convId, body}`, `ack {convId, seq}` (delivered), `read {convId, seq}`, `sync {convId: lastSeq, …}`, `typing {convId}`. Server → client: `ack {clientMsgId, seq}`, `msg {convId, seq, from, body}`, `receipt {convId, seq, userId, state}`.",
+          "Table `messages`: partition key **convId**, sort key **seq**, plus clientMsgId, senderId, body, createdAt. A wide-column store (Cassandra/ScyllaDB, HBase) fits: every read is \"messages of one conversation after seq X\".",
+          "Table `conversation_members (convId → userId, lastReadSeq)` and `user_inbox (userId → convId, lastSeq, unread)` for the chat list. Table `devices (userId → deviceId, pushToken, lastSyncedSeq per conv)`.",
+          "**Session registry** in Redis: `deviceId → {gatewayId, connId}` with a TTL of ~2 heartbeats. It's a cache of where a device is right now, never the source of truth for messages.",
+        ],
+      },
+      {
+        h: "How a message reaches the other person",
+        items: [
+          "1. Alice's phone creates a **clientMsgId** (a UUID), shows the message with a clock icon, and sends it over its WebSocket to Gateway 1.",
+          "2. Gateway 1 forwards it to the chat service (any instance; usually chosen by hashing convId so one instance orders a conversation).",
+          "3. The chat service assigns the next **sequence number** for the conversation, writes the message to the `messages` table, and only then replies `ack {clientMsgId, seq: 42}`. Alice now sees ✓ (sent). Writing before acking is what makes ✓ a promise.",
+          "4. It looks up the members of the conversation and, for each of their devices, asks the **session registry** where that device is connected: `Bob-phone → Gateway 2`.",
+          "5. It sends the message to Gateway 2 (direct RPC, or via a per-gateway queue/topic), which pushes it down Bob's socket. Devices with no registry entry get a **push notification** instead.",
+          "6. Bob's phone stores it, replies `ack {convId, seq: 42}`, and the server forwards a delivered receipt to Alice's devices: ✓✓. When Bob opens the chat, `read {seq: 42}` turns it blue.",
+          "Every hop after step 3 is an optimisation. If any of them fails, Bob still gets the message the next time his device syncs, because it's already stored with a sequence number.",
+        ],
+      },
+      {
+        h: "Ordering: per-conversation sequence numbers",
+        items: [
+          "Don't order by timestamps from phones: clocks are off by seconds or minutes, so a reply can appear above the question it answers. Server wall-clock time across many machines has the same problem in a smaller form.",
+          "Instead give each conversation its own counter. The chat service does `seq = INCR conv:{id}:seq` (Redis), or a conditional write on a `conversations.last_seq` row, and stores the message under that seq. Every device shows messages sorted by seq, so everyone sees the same order.",
+          "Order is only needed **within** a conversation, so the counters are independent and shard by convId with no global bottleneck. A busy group might see 100 messages/s; a single counter handles far more.",
+          "If the counter lives in Redis, persist it with the message (the message row is the source of truth) and on Redis failover restart from `max(seq)` in the table + a safety margin. Gaps are fine; reusing a seq is not.",
+          "Clients use seq to spot gaps: if a device has 40 and receives 42, it knows 41 is missing and fetches it. That turns every missed push into a self-healing fetch.",
+        ],
+      },
+      {
+        h: "Delivery guarantees: acks, retries, dedupe",
+        items: [
+          "Networks drop things, so the client **retries** any message not acked within a few seconds. Retries make delivery **at-least-once**: if the ack (not the message) was lost, the server receives the same message twice.",
+          "The fix is **idempotency**: the server keeps `clientMsgId → seq` (a unique index, or a Redis key with a TTL of a day). A repeat send returns the original seq instead of storing a second copy. At-least-once + dedupe = each message stored exactly once.",
+          "Downstream is the same: the server may push message 42 to Bob twice (e.g. once live, once in a sync). Bob's device dedupes by `(convId, seq)` before showing it.",
+          "The sender keeps unacked messages in a local **outbox** (SQLite on the phone) so they survive the app being killed and are resent on the next connection, in order.",
+          "Delivered and read receipts are just more messages in the other direction. For groups, store per-member `lastReadSeq` and show \"read by 3 of 5\"; don't create a receipt row per message per member.",
+        ],
+      },
+      {
+        h: "Offline, push notifications & multi-device sync",
+        items: [
+          "If a device has no registry entry, the chat service sends a **push notification** (APNs/FCM) with a preview or just a \"you have new messages\" ping. Push is best-effort: it can be delayed, collapsed or dropped, so it must never be the only copy.",
+          "When a device connects, it sends `sync {convId: lastSeq}` for its conversations (or one global `lastSyncToken`), and the server returns everything after those seqs, page by page. This is the real delivery mechanism; live pushes just make it instant.",
+          "To avoid scanning every conversation on reconnect, keep a per-user **inbox/changes log**: each new message appends `(userSeq++, convId, seq)` for every member. A device then syncs with a single cursor: \"give me changes after userSeq 9,812\".",
+          "**Multi-device**: the registry holds one entry per device, so a message is routed to Bob's phone and laptop separately, and to Alice's *other* devices too (that's how your sent message shows up on your laptop). Each device acks and syncs on its own.",
+          "With end-to-end encryption, the sender encrypts once per recipient device (or uses a group sender key), so adding a device means distributing keys, and the server stores only ciphertext.",
+        ],
+      },
+      {
+        h: "Group chats: fan-out",
+        items: [
+          "A group message is stored **once** (partition = group convId). Fan-out happens on delivery: look up members → their devices → registry → gateways. 1 message in a 200-member group with 1.5 devices each = ~300 deliveries.",
+          "Batch by gateway: group the target connections by gatewayId and send one RPC per gateway with a list of connections, instead of one per device. With 300 gateways that caps a fan-out at ~300 calls.",
+          "Write amplification is on the per-user inbox log (one append per member) and unread counters. For big groups, skip per-member inbox writes and let devices pull the group's own log on open (fan-out on read), like a Slack channel.",
+          "Above a few thousand members (broadcast channels), stop per-device pushes entirely: devices subscribe to a channel topic on their gateway and the gateway fans out locally, or clients poll.",
+          "Membership changes are messages too (`member_added` at seq 77), so a device can tell which messages a new member is allowed to see and which keys to use.",
+        ],
+      },
+      {
+        h: "Gateways at scale: crashes, stale entries, reconnect storms",
+        items: [
+          "**Routing**: the registry is the only shared state. Gateways write `device → gateway` on connect, refresh the TTL on every heartbeat (~30 s), and delete it on clean disconnect.",
+          "**Gateway crash**: its devices lose their sockets, but registry entries live until the TTL expires. Messages routed there in the meantime go nowhere. That's acceptable because nothing was acked by the recipient: the devices reconnect elsewhere, sync from lastSeq, and the gap closes. Shorter TTLs (or a gateway-liveness check before routing) make the push fallback kick in sooner.",
+          "**Reconnect storm**: a gateway with 300K connections dies and all 300K reconnect within a second, overloading the other gateways with TLS handshakes and every device's sync request at once. Fix with **jittered exponential backoff** on clients, connection admission limits on gateways, and a sync endpoint that's cheap when nothing changed.",
+          "**Deploys**: drain gateways gradually (stop accepting, then ask clients to reconnect over a few minutes) rather than killing them, or a rolling deploy becomes a rolling reconnect storm.",
+          "Put a regional load balancer (L4, long-lived TCP) in front; it's fine for it to be connection-unaware, since routing to a specific socket goes through the registry, not the LB.",
+        ],
+      },
+      {
+        h: "Presence & typing indicators",
+        items: [
+          "Presence is **soft state**: `presence:{userId} = online` with a TTL refreshed by heartbeats. If a phone dies, the key simply expires; no one has to say \"offline\".",
+          "Don't broadcast every change to every contact: a user with 500 contacts going online would cause 500 pushes, and flapping mobile networks make it worse. Push presence only to users who currently have that chat open, and let the chat list fetch it lazily.",
+          "Debounce: show \"online\" after a stable connection and \"last seen\" after a grace period (~30–60 s), so tunnels and elevator rides don't flicker.",
+          "Typing indicators are fire-and-forget: sent only to devices currently viewing that conversation, never stored, never retried, and expire on the client after a few seconds.",
+        ],
+      },
+      {
+        h: "Storage, retention & edge cases",
+        items: [
+          "Partition `messages` by convId and **bucket by time** for very active conversations (`(convId, month)`), so one partition doesn't grow forever. Read recent buckets first.",
+          "Hot partitions: a celebrity group or a bot chat with huge traffic. Keep counters and recent messages in memory on the owning chat-service instance, and rate-limit senders.",
+          "Edits and deletes are new events (`edit {seq: 42}`, `delete {seq: 42}`) at a new seq, so devices that already have 42 learn about the change through normal sync.",
+          "Media: upload to object storage first (resumable, by URL), then send a small message containing the media id and thumbnail. Never push large blobs through the WebSocket path.",
+          "Messages sent while offline: the outbox keeps them with clientMsgIds; on reconnect they're sent in order and dedupe makes replays safe. The server, not the phone, decides their final position (seq).",
         ],
       },
     ],
-    questions: ["How do you handle 50M concurrent connections?", "How do you sync messages across multiple devices?"],
+    code: {
+      lang: "ts",
+      src: `// Chat service: store first, ack, then fan out. Dedupe makes client retries safe.
+async function onSend(dev: Device, m: { clientMsgId: string; convId: string; body: string }) {
+  // 1) Idempotency: a retried send returns the original seq instead of storing a copy.
+  const prior = await redis.get(\`cmid:\${m.clientMsgId}\`);
+  if (prior) return dev.send({ type: "ack", clientMsgId: m.clientMsgId, seq: Number(prior) });
+
+  // 2) Order: one counter per conversation. Same order on every device.
+  const seq = await redis.incr(\`conv:\${m.convId}:seq\`);
+  await db.insert("messages", { convId: m.convId, seq, clientMsgId: m.clientMsgId, from: dev.userId, body: m.body },
+    { ifNotExists: true });                                  // (convId, seq) is the primary key
+  await redis.set(\`cmid:\${m.clientMsgId}\`, seq, { EX: 86_400 });
+
+  // 3) Only now is the message safe: tell the sender (✓).
+  dev.send({ type: "ack", clientMsgId: m.clientMsgId, seq });
+
+  // 4) Best-effort fan-out, batched per gateway. Failures here are healed by sync.
+  const devices = await membersDevices(m.convId);           // includes sender's other devices
+  const byGateway = new Map<string, string[]>();
+  for (const d of devices) {
+    if (d.id === dev.id) continue;
+    const where = await redis.get(\`sess:\${d.id}\`);          // "gw-17:conn-88123" or null
+    if (!where) { pushQueue.add({ device: d.id, convId: m.convId, seq }); continue; }
+    const [gw, conn] = where.split(":");
+    byGateway.set(gw, [...(byGateway.get(gw) ?? []), conn]);
+  }
+  for (const [gw, conns] of byGateway) gateways.deliver(gw, conns, { convId: m.convId, seq, from: dev.userId, body: m.body });
+}
+
+// Device side: show in seq order, dedupe, and fill gaps by asking for them.
+function onMessage(local: LocalStore, msg: Msg) {
+  const last = local.lastSeq(msg.convId);
+  if (msg.seq <= last) return;                                // duplicate (already have it)
+  if (msg.seq > last + 1) socket.send({ type: "sync", convId: msg.convId, after: last }); // gap: fetch
+  local.insert(msg);
+  socket.send({ type: "ack", convId: msg.convId, seq: msg.seq }); // → sender sees ✓✓
+}`,
+    },
+    tradeoffs: [
+      ["Per-conversation server sequence", "Default: everyone must see the same order", "A counter per conversation; hot groups need care"],
+      ["Client or server timestamps", "Never for ordering; fine for display", "Clock skew reorders messages"],
+      ["At-least-once + dedupe by clientMsgId", "Any chat where retries happen (all of them)", "Dedupe key storage (TTL ~1 day)"],
+      ["Push live + sync from lastSeq", "Mobile clients that drop connections constantly", "Two paths to keep consistent; sync must be cheap"],
+      ["Fan-out on write (per-member inbox)", "1:1 and small groups: instant unread counts", "Writes grow with group size"],
+      ["Fan-out on read (group log)", "Large groups and channels", "Clients pull on open; unread counts are computed"],
+      ["Registry TTL short vs long", "Short: faster push fallback after a crash", "More heartbeat writes to Redis"],
+    ],
+    questions: [
+      "Trace a message from Alice's phone to Bob's phone. Which step makes it safe, and which steps can fail without losing it?",
+      "How do you guarantee every member of a group sees messages in the same order?",
+      "The sender never received the ack and retries. How do you avoid a duplicate message?",
+      "Bob was offline for 3 days with 40 conversations. What happens when he opens the app?",
+      "A gateway holding 300K connections crashes. Walk through what happens in the next 60 seconds and how you avoid overloading the rest.",
+      "How does a message sent from my phone appear on my own laptop?",
+      "How do you deliver to a 1,000-member group efficiently? What changes at 100,000?",
+      "How would you implement read receipts in a group without writing a row per member per message?",
+      "How do you show presence for a user with 5,000 contacts without a storm of updates?",
+      "How does end-to-end encryption change your design?",
+    ],
+    staff: [
+      "Separates the durable path (store with seq, then ack) from the best-effort path (live push, receipts) and shows that sync from lastSeq heals every failure on the best-effort side.",
+      "Uses per-conversation sequence numbers for order and gap detection, and clientMsgId dedupe so retries are safe end to end.",
+      "Sizes the gateway fleet from connection memory, plans for gateway death (registry TTL, jittered reconnects, cheap no-op sync) and for deploys (draining).",
+      "Switches fan-out strategy by group size and batches deliveries per gateway.",
+      "Treats presence and typing as soft, lossy state with TTLs and targeted delivery rather than broadcasting.",
+    ],
   },
   {
     slug: "ride-hailing",
-    title: "Ride Hailing / Proximity Service",
+    title: "Ride Hailing (Uber, Lyft): location, matching, dispatch",
     level: "Advanced",
-    minutes: 20,
-    summary: "Geospatial indexing (geohash, H3, quadtree), high-frequency location updates, matching and surge pricing.",
-    tags: ["geospatial", "matching", "real-time"],
+    minutes: 35,
+    summary: "How driver locations flow into an in-memory geo index, how a nearby search walks H3/geohash cells, how dispatch offers a ride and makes sure no driver is assigned twice, plus offer timeouts, ghost drivers, index failures, batch matching, surge and live trip tracking.",
+    tags: ["geospatial", "matching", "real-time", "locking", "state-machine"],
+    diagram: `Driver app ─ GPS every 4 s ─► Location service ─► Geo index (in memory, cells → drivers, sharded by city)
+                                        └─► Kafka (locations) ─► Surge (supply / demand per cell) · Trip tracking
+Rider app ─► Dispatch ─► nearby search (cell + rings) ─► rank by ETA ─► offer to driver
+                │                                                     │ CAS driver: available → offered (TTL 10 s)
+                └─► Trip service (state machine, durable) ◄── accept ──┘`,
     sections: [
       {
-        h: "Location pipeline",
+        h: "Requirements & numbers",
         items: [
-          "Drivers send location every ~4 s → 1M drivers = **250K writes/s**. Keep in memory (Redis GEO / custom in-memory grid), not in the primary DB.",
-          "Index by **H3 hexagons** or geohash cells; query neighboring cells for nearby drivers.",
-          "Shard the geo index by city/region; cities are natural cells.",
+          "Functional: riders see nearby cars and an ETA, request a ride, get matched to a driver, watch the car approach, take the trip and pay. Drivers go online/offline, receive offers, accept or decline.",
+          "Non-functional: match in **a few seconds**, never assign one driver to two riders (or one rider to two drivers), keep working when a server or a whole zone fails, and keep positions fresh enough that \"3 min away\" is true.",
+          "Scale: 5M drivers online at peak worldwide, each sending GPS every **4 s** → **~1.25M location updates/s**. Ride requests are tiny by comparison: ~20M trips/day ≈ 250/s average, a few thousand/s at peak.",
+          "So the system is shaped by the write firehose of locations (keep it in memory, never in the main database) and by correctness of a small number of very contended operations (who gets which driver).",
         ],
       },
       {
-        h: "Matching & trips",
+        h: "API & data model",
         items: [
-          "Matching service scores candidates by ETA (routing engine), not straight-line distance.",
-          "Offer to one driver at a time with timeout, or batch matching every few seconds for global optimality.",
-          "Trip state machine stored durably (requested → accepted → arrived → in_progress → completed); idempotent transitions.",
-          "Surge pricing: supply/demand per cell computed with stream processing.",
+          "Driver: `POST /drivers/me/location {lat, lng, heading, speed, ts}` (or over a persistent socket), `POST /drivers/me/status {online|offline}`, `POST /offers/{id}/accept|decline`.",
+          "Rider: `GET /nearby?lat&lng` (cars on the map), `POST /rides {pickup, dropoff, product}` → `{rideId}`, then a socket or polling for state and driver position.",
+          "**Driver state** (strongly consistent, small): `driverId → {status: offline|available|offered|en_route|on_trip, offerId, version}`. This is where locks live.",
+          "**Location** (in memory, lossy): `driverId → {lat, lng, cellId, ts}` plus `cellId → set of driverIds`. If it's lost, the next pings rebuild it within 4 s.",
+          "**Trip** (durable): `rideId, riderId, driverId, state, pickup, dropoff, fare, timestamps`, with every transition written as an event.",
+        ],
+      },
+      {
+        h: "Location ingestion: from GPS ping to index",
+        items: [
+          "The driver app sends a ping every ~4 s (more often when moving fast or on a trip, less when parked). Pings go over a long-lived connection to a stateless **location service** in the driver's region.",
+          "The location service drops pings that are older than the last one it saw (out of order), snaps the point to the road network if needed, computes the **cell id**, and updates the in-memory index: remove the driver from the old cell's set if the cell changed, add to the new one, store the latest position.",
+          "It also appends the ping to **Kafka** for everyone else: surge, trip tracking for the rider, ETA models, fraud checks and history. These consumers never slow the write path.",
+          "Each entry carries a timestamp. Drivers that stop pinging (app killed, phone died) are evicted after a **TTL** (e.g. 30 s), so they don't show up as available \"ghost\" cars.",
+          "Throughput: 1.25M updates/s is too much for any disk-based database but easy for memory. Sharded by city, the biggest city (~100K drivers) sees ~25K updates/s, which a few in-memory nodes handle with room to spare.",
+        ],
+      },
+      {
+        h: "Geo index: how a nearby search works",
+        items: [
+          "Split the map into **cells**. Geohash uses rectangles named by a string prefix (`9q8yy`); Uber's **H3** uses hexagons, which have equal distance to all six neighbours and make \"rings\" around a point clean. A quadtree splits busy areas more finely.",
+          "Pick a cell size so a cell holds tens of drivers in a dense city (H3 resolution 8–9 ≈ 0.5–0.7 km across). The index is just `cellId → set of driverIds` plus each driver's latest position.",
+          "Nearby search: compute the rider's cell, read it and its first **ring** of neighbours (7 hexagons), filter to available drivers, and rank. If there are too few candidates, expand to ring 2, then 3, up to a maximum radius.",
+          "Why the ring: a driver 50 m away can be in the next cell. Searching only the rider's own cell misses close drivers at cell borders.",
+          "Rank by **ETA on the road network**, not straight-line distance: a driver 300 m away on the other side of a river or a highway can be 10 minutes out. Pre-filter by distance, then call the routing engine for the top ~10.",
+          "Shard by geography (city or region). A city's drivers and riders are served by the same shard, so a search never fans out across the world. Very large cities can split into sub-shards with overlap at the borders.",
+        ],
+      },
+      {
+        h: "Dispatch: from request to accepted ride",
+        items: [
+          "1. Rider requests → dispatch service creates a ride in state `requested` (idempotent by a client request id, so a double-tap doesn't create two rides).",
+          "2. Nearby search returns available drivers ranked by ETA.",
+          "3. Dispatch tries to **reserve** the best driver: an atomic state change `available → offered(rideId)` with an expiry. If it fails (someone else got them first), try the next candidate.",
+          "4. The offer is pushed to the driver's app, which shows it for ~10–15 s.",
+          "5. Accept → the driver's state becomes `en_route`, the ride becomes `accepted`, and the rider sees the car. Decline or no answer before the expiry → the driver goes back to `available` and dispatch moves to the next candidate.",
+          "6. If no one accepts within a time budget (say 60 s), tell the rider no cars are available and release everything.",
+          "Offering to one driver at a time is simple and fair to drivers. Some systems offer to 2–3 at once and take the first accept, at the cost of annoying the drivers who lose the race.",
+        ],
+      },
+      {
+        h: "Never assigning a driver twice",
+        items: [
+          "The race: two riders on the same street request within the same second; two dispatch instances both read the index, both see driver D as the best available, and both send D an offer. D accepts one, the other rider waits for a car that never comes, or worse, both rides are attached to D.",
+          "The index can't prevent this: it's a fast, slightly stale read model. The guarantee has to come from the **driver state record**, using an atomic compare-and-set: `UPDATE drivers SET status='offered', ride_id=?, version=version+1 WHERE id=? AND status='available' AND version=?` (or Redis `SET driver:{id}:lock rideId NX PX 15000`).",
+          "Exactly one of the two dispatchers wins. The loser sees 0 rows updated and moves to its next candidate in milliseconds. The rider never notices.",
+          "The reservation has an **expiry**: if the dispatcher crashes after reserving, or the driver never answers, the lock times out and the driver returns to the pool. Without it, a driver can be stuck in `offered` forever and silently disappear from supply.",
+          "The same pattern stops one rider being matched twice (the ride record is CAS'd from `requested` to `accepted` once) and a driver accepting two offers (the accept is a CAS on the driver's current offerId).",
+          "Shard driver state by city so the CAS is a single-partition operation; no distributed transaction is needed.",
+        ],
+      },
+      {
+        h: "Greedy vs batch matching",
+        items: [
+          "**Greedy**: handle each request the moment it arrives and give it the closest available driver. Simple and fast, but locally optimal choices add up: the first rider grabs a driver who was the only good option for the second rider.",
+          "**Batch**: collect requests for a short window (1–2 s), then solve an assignment problem (minimise total pickup ETA across all riders and drivers in the area, e.g. with the Hungarian algorithm or a min-cost flow). Lower average waits and better driver utilisation in busy areas.",
+          "Batch costs latency equal to the window and needs the whole area's requests in one place, which fits the city-sharded design.",
+          "Systems also look ahead: a driver who will drop off a passenger 1 minute from the rider may be a better match than an idle one 6 minutes away.",
+        ],
+      },
+      {
+        h: "Surge pricing & ETAs",
+        items: [
+          "A stream job (Flink) reads ride requests and driver locations from Kafka and computes, per cell per minute, **demand** (requests, app opens) and **supply** (available drivers).",
+          "The surge multiplier grows with demand / supply, smoothed over neighbouring cells and over time so prices don't flicker every few seconds, and capped. It's written to a cache that pricing reads when a rider asks for a quote.",
+          "Surge is also a supply signal: drivers see a heat map and move toward busy areas, which is what actually shortens waits.",
+          "The price quote is locked for a few minutes (signed quote id) so the rider pays what they saw even if surge changes before they tap Request.",
+        ],
+      },
+      {
+        h: "Live tracking during the trip",
+        items: [
+          "Once a ride is accepted, the driver's pings are also published on a per-ride channel. The rider's app subscribes (WebSocket or server-sent events) and animates the car between pings.",
+          "Pings are smoothed (snap to road, interpolate) on the client, so a 4 s interval still looks continuous.",
+          "Trip events (`arrived`, `started`, `completed`) are written to the trip service first, then pushed. If the push is lost, the rider app re-reads the ride state when it reconnects.",
+          "The trip's route and timestamps feed fare calculation, receipts and disputes, so they're stored durably (sampled pings to object storage), unlike the in-memory index.",
+        ],
+      },
+      {
+        h: "Failures & edge cases",
+        items: [
+          "**Index node dies**: its cells are empty until drivers ping again. With a 4 s interval the shard is rebuilt in seconds; requests in that area briefly see fewer cars. A replica (or two nodes per shard) hides even that.",
+          "**Ghost drivers**: a driver whose app died still looks available until their entry expires. Keep the TTL short, and treat an unanswered offer as a signal to mark them offline.",
+          "**Driver loses signal mid-trip**: the trip state doesn't depend on pings, so the trip continues; the app buffers pings and uploads them later for the fare.",
+          "**Cell borders, airports, stadiums**: airports often use a FIFO queue of drivers in a geofence instead of nearest-driver; stadium exits use pickup zones and batch matching.",
+          "**Region failover**: driver state and active trips must survive. Replicate them to a standby region; the in-memory location index doesn't need to be, since drivers rebuild it by pinging the new region.",
+          "**GPS noise**: reject impossible jumps (speed > 200 km/h), and use heading to avoid matching a driver who's going the wrong way on a highway.",
         ],
       },
     ],
-    questions: ["Geohash vs quadtree vs H3?", "How do you prevent two riders being matched to the same driver?"],
+    code: {
+      lang: "ts",
+      src: `// Dispatch: search rings around the rider, rank by ETA, then reserve with compare-and-set.
+async function dispatch(ride: Ride): Promise<Offer | null> {
+  const origin = h3.latLngToCell(ride.pickup.lat, ride.pickup.lng, 9);
+  let candidates: DriverLoc[] = [];
+  for (let k = 1; k <= 4 && candidates.length < 10; k++) {        // ring 1 = 7 cells, ring 2 = 19, ...
+    const cells = h3.gridDisk(origin, k);
+    candidates = (await geoIndex.driversIn(cells))                  // in-memory, may be a few seconds stale
+      .filter((d) => d.status === "available" && Date.now() - d.ts < 30_000);
+  }
+  const ranked = await routing.etaMany(candidates.slice(0, 20), ride.pickup); // road ETA, not distance
+
+  for (const d of ranked) {
+    if (ride.triedDrivers.has(d.id)) continue;
+    // The index might be wrong; the driver record decides. Only one dispatcher can win this.
+    const won = await db.exec(
+      \`UPDATE drivers SET status = 'offered', ride_id = $1, offer_expires = now() + interval '15 seconds'
+        WHERE id = $2 AND status = 'available'\`, [ride.id, d.id]);
+    if (won.rowCount === 0) continue;                               // lost the race: next candidate
+    ride.triedDrivers.add(d.id);
+    await push.toDriver(d.id, { type: "offer", rideId: ride.id, pickup: ride.pickup, expiresIn: 15 });
+    return { rideId: ride.id, driverId: d.id };
+  }
+  return null;                                                      // widen the search or tell the rider
+}
+
+// A sweeper (or Redis key expiry) frees drivers whose offer was never answered.
+// UPDATE drivers SET status = 'available', ride_id = NULL WHERE status = 'offered' AND offer_expires < now();`,
+    },
+    tradeoffs: [
+      ["H3 hexagons", "Uniform neighbour distances, clean rings, analytics per cell", "Library dependency; cells don't nest perfectly"],
+      ["Geohash rectangles", "Simple string prefixes; easy in Redis GEO or any KV store", "Neighbours at different distances; edge effects at prefix boundaries"],
+      ["Quadtree", "Very uneven density (dense downtown, empty suburbs)", "Rebalancing as drivers move; harder to shard"],
+      ["Compare-and-set on driver state", "Default: exactly one dispatcher can reserve a driver", "One extra write per offer"],
+      ["Greedy matching", "Low traffic; simplest, lowest latency", "Worse total wait times when busy"],
+      ["Batch matching (1–2 s window)", "Dense areas at peak", "Adds the window to latency; needs per-area coordination"],
+      ["Short location TTL", "Avoid ghost drivers", "Drivers with brief signal loss drop out of the pool"],
+    ],
+    questions: [
+      "Walk through what happens between a driver's GPS ping and that driver showing up in a rider's nearby search.",
+      "How does the nearby search work at a cell border? Why search neighbouring cells?",
+      "Two riders request at the same moment and both best candidates are the same driver. How do you make sure only one gets them?",
+      "A dispatcher reserves a driver and then crashes. What happens to that driver?",
+      "The in-memory geo index for San Francisco loses a node. What do riders see, and how does it recover?",
+      "How do you avoid matching riders to drivers whose app has died?",
+      "Greedy vs batch matching: when is each better? Give an example where greedy is worse.",
+      "How would you compute surge pricing, and how do you stop it flickering?",
+      "How does the rider see the car move during pickup?",
+      "How do you store 1.25M location updates per second, and which of them do you keep?",
+    ],
+    staff: [
+      "Separates the lossy, in-memory location index (rebuildable from pings within seconds) from the strongly consistent driver and trip state where locks and transitions live.",
+      "Prevents double assignment with a compare-and-set on the driver record plus an expiring reservation, and explains why the index alone can't.",
+      "Sizes ingestion (1.25M writes/s), shards by geography, and explains ring expansion and ETA ranking.",
+      "Discusses batch matching and look-ahead (drivers about to finish) as utilisation wins at peak.",
+      "Covers failure modes: ghost drivers, index node loss, dispatcher crashes, region failover with trip state replicated but locations not.",
+    ],
   },
   {
     slug: "video-streaming",
@@ -341,36 +642,192 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
   },
   {
     slug: "payment-system",
-    title: "Payment System & Ledger",
+    title: "Payment System & Ledger (Stripe-style)",
     level: "Staff+",
-    minutes: 22,
-    summary: "Payment orchestration, PSP integration, double-entry ledger, idempotency, reconciliation and exactly-once money movement.",
-    tags: ["payments", "ledger", "consistency", "idempotency"],
-    diagram: `Checkout ─► Payment Service (idempotency key) ─► Payment state machine (DB)
-                   │                                   │
-                   ▼                                   ▼
-             PSP adapter (Stripe/Adyen) ◄── webhooks ── Ledger (double-entry, append-only)
-                                                       │
-                                     Daily reconciliation vs PSP settlement files`,
+    minutes: 40,
+    summary: "How money moves without being lost or taken twice: idempotency keys from client to PSP, a guarded payment state machine, what to do when the PSP times out, webhooks that arrive late, twice or out of order, a double-entry ledger written atomically, crash recovery and nightly reconciliation.",
+    tags: ["payments", "ledger", "idempotency", "state-machine", "reconciliation"],
+    diagram: `Checkout ─(Idempotency-Key)─► Payment service ─► idempotency table (key → request hash, result)
+                                    │  payments: created → processing → captured | failed | unknown → refunded
+                                    ├─► PSP (Stripe / Adyen), SAME key on every retry ─► card network ─► issuing bank
+                                    │◄── webhooks (signed, may repeat or arrive out of order)
+                                    ├─► Ledger: balanced debit/credit entries in ONE transaction (append-only)
+                                    └─► Outbox ─► Kafka (payment events)
+Recovery job: re-query stuck payments · Nightly reconciliation: ledger vs PSP vs bank settlement files`,
     sections: [
       {
-        h: "Correctness first",
+        h: "Requirements & numbers",
         items: [
-          "**Idempotency keys** at every boundary: client → payment service → PSP.",
-          "Payment as a **state machine** (created → authorized → captured → settled / failed / refunded) with persisted transitions.",
-          "**Double-entry ledger**: every movement is balanced debit + credit entries; immutable; balances derived.",
-          "Unknown outcomes (timeout from PSP): mark `PENDING`, query status / await webhook; never blindly retry a charge without the same idempotency key.",
-          "**Reconciliation** jobs compare internal ledger with PSP and bank settlement files; discrepancies go to ops queue.",
-          "Strong consistency (serializable or single-writer per account); shard ledger by account id.",
+          "Functional: charge a customer (card, wallet, bank transfer), refund fully or partly, pay merchants out, show balances and history, handle disputes.",
+          "Non-functional: **never charge twice, never lose a payment**, every cent traceable, auditable history (nothing edited in place), and correct even when every network call can time out.",
+          "Scale is modest compared with feeds or chat: 1B payments/year ≈ **30/s** average, a few thousand per second at peak (Black Friday). Correctness, not throughput, drives the design.",
+          "Latency budget: the customer waits on authorisation (~1–3 s, mostly the card network). Everything else (capture, ledger, payouts, emails) can happen asynchronously.",
         ],
       },
       {
-        h: "Compliance & ops",
-        items: ["PCI DSS scope reduction via tokenization (never store PAN).", "Audit logs, four-eyes approvals for manual adjustments, fraud scoring before authorization."],
+        h: "How money actually moves",
+        items: [
+          "Parties: **customer** → their **issuing bank** → **card network** (Visa/Mastercard) → **acquirer** → **PSP** (Stripe, Adyen, Braintree) → **merchant**. You talk to the PSP; the PSP talks to everyone else.",
+          "**Authorise**: the issuer checks funds and puts a hold on the customer's card. No money has moved yet. Auths expire (usually after ~7 days).",
+          "**Capture**: you tell the PSP to collect the authorised amount (immediately for digital goods, at shipping for physical ones). Partial captures are possible.",
+          "**Settle**: a day or two later, the money actually arrives in the PSP's account, minus fees, and the PSP sends a **settlement report** listing every transaction.",
+          "**Payout**: you pay merchants (marketplace) or yourself from the settled balance. Refunds and chargebacks move money back the other way, sometimes weeks later.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`POST /payments {amount, currency, paymentMethod, orderId}` with header `Idempotency-Key: <uuid from the client>` → `{paymentId, status}`. `POST /payments/{id}/capture`, `POST /payments/{id}/refunds`.",
+          "Money is an **integer in minor units** (`amount: 1999, currency: \"USD\"`), never a float.",
+          "`idempotency_keys (key PRIMARY KEY, request_hash, status: in_progress|done, response, created_at)`.",
+          "`payments (id, order_id, amount, currency, status, psp_key, psp_charge_id, version)` and `payment_attempts (payment_id, attempt, psp_key, outcome, raw_response)` for every call made to the PSP.",
+          "`ledger_entries (txn_id, account, direction: debit|credit, amount, currency, payment_id, created_at)`, append-only. Account balances are sums of entries (cached in a balance table updated in the same transaction).",
+        ],
+      },
+      {
+        h: "Idempotency, end to end",
+        items: [
+          "The customer double-clicks Pay, or the app retries after a timeout. Without protection, each request creates a new payment and the customer is charged twice.",
+          "The client generates an **Idempotency-Key** per purchase attempt and sends it with every retry. The server does `INSERT INTO idempotency_keys (key, request_hash, status) VALUES (?, ?, 'in_progress')`. If the insert fails because the key exists: same request hash and `done` → return the stored response; `in_progress` → return 409 \"still processing\"; different hash → 422, it's a client bug.",
+          "When the payment finishes, store the response with the key in the same transaction as the payment's final state. Keys are kept for at least the client's retry window (Stripe keeps them 24 h).",
+          "Pass a key **downstream** too: the PSP call uses a key derived from the payment (e.g. `paymentId:attempt-1`). If you retry the PSP call, reuse the same key, and the PSP returns the original charge instead of creating a second one.",
+          "Every consumer of payment events (ledger, emails, fulfilment) is idempotent as well, keyed by event id or by `(paymentId, transition)`.",
+        ],
+      },
+      {
+        h: "The payment state machine",
+        items: [
+          "States: `created → processing → authorized → captured → (partially_)refunded`, plus `failed`, `canceled` and `unknown`. Only listed transitions are allowed; anything else is rejected and logged.",
+          "Each transition is a **compare-and-set**: `UPDATE payments SET status='captured', version=version+1 WHERE id=? AND status='processing'`. If two actors (the synchronous response handler and a webhook) both try to apply the same result, exactly one succeeds, and only that one writes ledger entries.",
+          "**Write intent before calling out**: set `processing` and record the attempt (with its PSP key) *before* calling the PSP. If the process dies mid-call, a recovery job finds payments stuck in `processing` and asks the PSP what happened using that key.",
+          "Transitions and their side effects (ledger entries, an outbox event) commit in **one database transaction**. The outbox is then published to Kafka by a relay, so \"state changed\" and \"event published\" can never disagree.",
+        ],
+      },
+      {
+        h: "When the PSP times out",
+        items: [
+          "The hardest case: you sent a charge and got no answer. The charge may have failed, may have succeeded, or may still be running. You **don't know**.",
+          "Wrong: retry with a **new** key (may charge twice). Also wrong: mark it `failed` (the customer may have been charged and gets no goods; they'll retry and be charged again).",
+          "Right: mark the payment `unknown`, then resolve it: (1) retry with the **same** key, which returns the original result if the charge happened; (2) or query the PSP's status endpoint by key; (3) or wait for the webhook. The UI says \"processing\" meanwhile.",
+          "Use timeouts and retries with exponential backoff on the PSP client, and a circuit breaker so a degraded PSP doesn't tie up all your threads.",
+          "If you route between several PSPs for redundancy, never retry an `unknown` payment on a different PSP until the first one has given a definite answer, or you can charge on both.",
+        ],
+      },
+      {
+        h: "Double-entry ledger",
+        items: [
+          "Every movement of money is a **transaction of balanced entries**: total debits = total credits. Example, $100.00 card payment with a $2.90 fee in a marketplace: debit `psp_receivable` 10000; credit `merchant_payable:m42` 9710; credit `revenue:fees` 290.",
+          "Refund of $100: the reverse entries (debit `merchant_payable:m42` 9710, debit `revenue:fees` 290, credit `psp_receivable` 10000), or whatever your fee policy says. Nothing is ever updated or deleted; mistakes are fixed with **correcting entries**.",
+          "All entries of one transaction are written in **one database transaction**. If they're written one by one and the process dies in between, the books are out of balance and nobody can say where the money is.",
+          "Invariant checks run continuously: the sum of all entries is zero per currency, and each account's cached balance equals the sum of its entries. A non-zero trial balance pages someone immediately.",
+          "Balances are derived from entries, so you can always answer \"why is this merchant's balance $X?\" by listing entries, which auditors and support teams need.",
+        ],
+      },
+      {
+        h: "Webhooks and asynchronous events",
+        items: [
+          "PSPs report many outcomes asynchronously: captures, 3-D Secure results, refunds, disputes, payouts. They call your **webhook** endpoint, and retry it (for days) until you return 2xx.",
+          "So webhooks arrive **more than once**, **late**, and **out of order** (a refund event can arrive before the capture event). Verify the signature, store the event id, and ignore ids you've already processed.",
+          "Apply each event through the **state machine**: \"captured\" for a payment that's already captured is a no-op; \"refunded\" for a payment that isn't captured yet is rejected with a retryable status (409/503), so the PSP redelivers it after the capture event arrives.",
+          "Do the minimum in the handler: verify, persist the raw event, ack quickly, then process from a queue. Slow handlers cause timeouts and even more retries.",
+        ],
+      },
+      {
+        h: "Reconciliation",
+        items: [
+          "No matter how careful the code is, bugs, manual fixes and PSP-side changes happen. Every day, compare three sources: **your ledger**, the **PSP's settlement report**, and the **bank statement** where money lands.",
+          "Match by PSP charge id (and amount, currency, date). Mismatch categories: charged at the PSP but missing in the ledger; in the ledger but not at the PSP; amount or currency differences; duplicate charges for one order; fees that differ from your fee model.",
+          "Each mismatch becomes a case: auto-fix the known patterns (e.g. post the missing capture after confirming with the PSP), queue the rest for a finance operations team.",
+          "Reconciliation is also how you catch payments stuck in `unknown` that never resolved and payouts that bounced.",
+        ],
+      },
+      {
+        h: "Scale, consistency & edge cases",
+        items: [
+          "Use a strongly consistent relational database for payments and ledger (Postgres, MySQL, Spanner). Shard by merchant or account if needed; keep each payment's transition and its ledger entries on one shard.",
+          "**Hot accounts**: a platform-wide account (like `psp_receivable`) gets an entry for every payment. Split it into N sub-accounts chosen at random and sum them for reporting, or post to it in batches.",
+          "**Currencies**: store amount + currency on every entry, never mix currencies in one sum, and record FX conversions as their own balanced transactions.",
+          "**Partial refunds and captures**: track remaining capturable / refundable amounts on the payment and check them inside the transition's transaction.",
+          "**Chargebacks** arrive weeks later via webhook: new states (`disputed`, `lost`, `won`) and their own ledger entries.",
+          "**Exactly-once** isn't a property of the network; it's at-least-once delivery + idempotent processing everywhere + reconciliation to catch what slipped through.",
+        ],
       },
     ],
-    questions: ["The PSP call times out — did the charge happen?", "How do you design wallet balance updates under high concurrency?"],
-    staff: ["Talks about reconciliation as a first-class product, financial reporting, and a migration plan between PSPs."],
+    code: {
+      lang: "ts",
+      src: `// POST /payments — idempotent from client to PSP, guarded state transitions, atomic ledger.
+async function createPayment(req: Req) {
+  const key = req.header("Idempotency-Key");
+  const hash = sha256(JSON.stringify(req.body));
+  const prior = await db.insertOrGet("idempotency_keys", { key, request_hash: hash, status: "in_progress" });
+  if (prior) {
+    if (prior.request_hash !== hash) return res(422, "key reused with a different request");
+    return prior.status === "done" ? res(200, prior.response) : res(409, "still processing");
+  }
+
+  const p = await db.insert("payments", { ...req.body, status: "processing", psp_key: \`\${key}:1\` }); // intent first
+  let r: PspResult;
+  try {
+    r = await psp.charge({ amount: p.amount, currency: p.currency, idempotencyKey: p.psp_key }, { timeoutMs: 8000 });
+  } catch (e) {
+    if (isTimeout(e)) {                                 // we don't know: never mark failed, never use a new key
+      await transition(p.id, "processing", "unknown");
+      recoveryQueue.add({ paymentId: p.id }, { delay: 5_000 }); // re-ask the PSP with the SAME key
+      return finish(key, 202, { paymentId: p.id, status: "processing" });
+    }
+    throw e;
+  }
+  if (r.status === "succeeded") await capture(p, r.chargeId);
+  else await transition(p.id, "processing", "failed");
+  return finish(key, 200, { paymentId: p.id, status: r.status });
+}
+
+// Used by the sync path, the webhook handler and the recovery job. Only one of them can win.
+async function capture(p: Payment, chargeId: string) {
+  await db.tx(async (tx) => {
+    const won = await tx.exec(
+      "UPDATE payments SET status='captured', psp_charge_id=$2, version=version+1 WHERE id=$1 AND status IN ('processing','unknown')",
+      [p.id, chargeId]);
+    if (won.rowCount === 0) return;                    // already applied by someone else: no second posting
+    const fee = Math.round(p.amount * 0.029);
+    await tx.insertMany("ledger_entries", [            // balanced, all-or-nothing
+      { txn: p.id, account: "psp_receivable", direction: "debit", amount: p.amount },
+      { txn: p.id, account: \`merchant_payable:\${p.merchant}\`, direction: "credit", amount: p.amount - fee },
+      { txn: p.id, account: "revenue:fees", direction: "credit", amount: fee },
+    ]);
+    await tx.insert("outbox", { type: "payment.captured", paymentId: p.id });
+  });
+}`,
+    },
+    tradeoffs: [
+      ["Client idempotency key + stored response", "Every payment API (double-clicks and retries are normal)", "Key table storage; must handle in-progress and mismatched retries"],
+      ["Same PSP key on retry", "Any retry of a call that may have succeeded", "Must persist the key before calling out"],
+      ["Mark unknown + resolve", "PSP timeouts", "Customer sees \"processing\" for a while; needs a recovery job"],
+      ["Guarded state machine (CAS transitions)", "Sync responses and webhooks racing", "Every transition is a conditional write"],
+      ["Double-entry ledger", "Anything that holds or moves money for others", "More rows; needs balance caching and invariant checks"],
+      ["Authorise then capture later", "Physical goods, marketplaces, hotels", "Auth expiry; capture can fail"],
+      ["Daily reconciliation", "Always", "Ops team and tooling for mismatches"],
+      ["Multiple PSPs", "Redundancy, cost, local payment methods", "Routing logic; never retry an unknown on a different PSP"],
+    ],
+    questions: [
+      "The customer double-clicks Pay. Walk through how you make sure they're charged once.",
+      "Your call to the PSP times out after 8 seconds. What state is the payment in, and what do you do next?",
+      "Why is retrying with a new idempotency key dangerous? Why is marking the payment failed dangerous?",
+      "Design the ledger entries for a $100 payment with a 2.9% fee, and for its refund.",
+      "A webhook says 'refunded' before you've recorded the capture. How do you handle it?",
+      "The service crashes right after the PSP returns success, before your database commit. How does the system recover?",
+      "How do you keep ledger writes and the 'payment captured' event published to Kafka consistent?",
+      "What does reconciliation compare, and what kinds of mismatches do you expect?",
+      "One account receives an entry for every payment and becomes a hot row. What do you do?",
+      "How would you add a second PSP for redundancy without risking double charges?",
+    ],
+    staff: [
+      "Treats exactly-once as at-least-once + idempotency at every hop (client → service → PSP → consumers) + reconciliation, and can say where each key comes from.",
+      "Handles the unknown outcome correctly: intent recorded before calling out, same key on retry, status query / webhook / recovery job, never a new key or a premature failure.",
+      "Uses guarded CAS transitions so sync responses, duplicate and out-of-order webhooks and recovery jobs can all race safely.",
+      "Designs a double-entry ledger with atomic, balanced transactions, derived balances, invariant checks and correcting entries instead of edits.",
+      "Plans operations: reconciliation categories, hot-account splitting, multi-PSP routing rules, chargebacks and audit trails.",
+    ],
   },
   {
     slug: "typeahead",
@@ -459,24 +916,171 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
   },
   {
     slug: "ticket-booking",
-    title: "Ticket Booking (High Contention)",
+    title: "Ticket Booking (Ticketmaster): seat holds under extreme contention",
     level: "Advanced",
-    minutes: 15,
-    summary: "Seat holds, preventing double-booking, virtual waiting rooms and flash-sale traffic.",
-    tags: ["concurrency", "inventory", "flash-sale"],
+    minutes: 35,
+    summary: "How a seat goes from free to held to sold without ever being sold twice: conditional updates, hold expiry, confirming only while the hold is still yours, a virtual waiting room for on-sale spikes, all-or-nothing group holds, per-user limits and the races between payment and expiry.",
+    tags: ["concurrency", "inventory", "flash-sale", "locking", "waiting-room"],
+    diagram: `Fans ─► Virtual waiting room (queue, admits N/s) ─► Booking API
+                                                         ├─► Seat map (cached, may be ~1 s stale)
+                                                         ├─► HOLD: UPDATE seats SET held_by=?, hold_id=?, expires=now()+10m WHERE id IN (…) AND status='free'
+                                                         ├─► Payment (idempotency key = holdId)
+                                                         └─► CONFIRM: UPDATE … SET status='sold' WHERE hold_id=? AND expires > now()
+Hold sweeper / TTL ─► releases expired holds back to 'free'`,
     sections: [
       {
-        h: "Design",
+        h: "Requirements & numbers",
         items: [
-          "Seat **hold with TTL** (e.g. 10 min) via conditional update: `UPDATE seats SET status='HELD', hold_until=... WHERE id=? AND status='AVAILABLE'`.",
-          "Optimistic concurrency (version column) or Redis atomic ops for hot events, with DB as source of truth.",
-          "**Virtual waiting room** — token-gated admission at a controlled rate during on-sale.",
-          "Payment completes → confirm booking; expired holds released by sweeper or TTL keys.",
-          "Pre-scale and pre-warm caches for known on-sale times.",
+          "Functional: browse events, see a seat map (or general-admission tiers), pick seats, hold them for a few minutes while paying, receive tickets. Cancel / release, and resale later.",
+          "Non-functional: **never sell a seat twice**, never charge someone without giving them a ticket, stay up during an on-sale, and be reasonably fair (first come, first served).",
+          "Shape of traffic: almost always quiet, then a big on-sale where **10M people** arrive in the same minute for **60K seats**. That's 160 buyers per seat, and the first 60 seconds see more traffic than the rest of the year combined.",
+          "The writes that matter are tiny (60K seats), but they are **extremely contended**: thousands of people aim for the same few rows of good seats in the same second.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`GET /events/{id}/seatmap` (cached), `POST /holds {eventId, seatIds[]}` → `{holdId, expiresAt}`, `POST /orders {holdId, paymentMethod}` (with an idempotency key), `DELETE /holds/{id}`.",
+          "Table `seats (event_id, seat_id, status: free|held|sold, hold_id, held_by, hold_expires, order_id, version)`, partitioned by event_id. This row is the **single source of truth** for each seat.",
+          "Table `holds (hold_id, user_id, event_id, seat_ids, expires_at, state: active|confirmed|expired|released)` and `orders (order_id, hold_id UNIQUE, payment_id, state)`.",
+          "General admission (no seat numbers) is a **counter** per tier instead of rows: `tiers (event_id, tier, remaining)`.",
+          "Everything for one event lives in one partition/shard so a hold is a single-shard transaction.",
+        ],
+      },
+      {
+        h: "Reading the seat map",
+        items: [
+          "The seat map is read thousands of times per write, so it's served from a cache or a compact availability bitmap (1 bit per seat: 60K seats = 7.5 KB) refreshed every second or pushed via a stream.",
+          "That makes the map **slightly stale**: a seat shown as free may have been held a moment ago. That's fine, as long as the map is only a hint. The hold step is what checks for real.",
+          "Show holds and sales quickly (grey seats) to cut down on failed attempts, but never use the cached map to decide who gets a seat.",
+        ],
+      },
+      {
+        h: "Holding a seat: the race and the fix",
+        items: [
+          "The naive way: read the seat, see `free`, then write `held by me`. Two users who read at the same moment both see `free`, both write, and the second write silently replaces the first. Both pay. One seat, two tickets.",
+          "The fix is to make the check and the write **one atomic step**: `UPDATE seats SET status='held', hold_id=$h, held_by=$u, hold_expires=now()+'10 min' WHERE event_id=$e AND seat_id=$s AND status='free'`. The database applies these one at a time per row; exactly one gets `1 row updated`, the rest get `0` and are told \"just taken, pick another\".",
+          "Equivalent tools: optimistic locking with a version column (`… AND version = $v`), Redis `SET seat:{e}:{s} $holdId NX PX 600000`, or a DynamoDB conditional write. Pessimistic `SELECT … FOR UPDATE` works too but holds locks across round trips and queues users behind each other.",
+          "For several seats, do it in one transaction: `UPDATE … WHERE seat_id IN (…) AND status='free'` and check that the updated count equals the number requested; otherwise roll back. Users get all their seats together or none.",
+          "If you put Redis in front for speed, the database row is still the truth: write the hold to both (or write the DB and treat Redis as a cache), so a Redis failover can't hand out seats again.",
+        ],
+      },
+      {
+        h: "Hold expiry and release",
+        items: [
+          "Most holds are never paid for (people compare prices, get distracted, lose a payment race). Every hold carries an **expiry** (5–10 min). Without one, abandoned carts lock seats forever and the event shows sold out while seats sit unsold.",
+          "Release: a sweeper runs every few seconds: `UPDATE seats SET status='free', hold_id=NULL WHERE status='held' AND hold_expires < now()`, and publishes the change so the seat map updates. With Redis holds, key expiry does this automatically.",
+          "Treat expired as free even before the sweeper runs: the hold `WHERE` clause can be `status='free' OR (status='held' AND hold_expires < now())`.",
+          "Show the user a countdown, and let them extend once if payment is in progress (\"3-D Secure is taking a while\").",
+        ],
+      },
+      {
+        h: "Payment and confirmation without double-selling",
+        items: [
+          "1. User submits payment for `holdId`. The order service creates an order with `hold_id UNIQUE` (a double-click creates nothing new) and calls the payment provider with idempotency key = holdId.",
+          "2. Payment succeeds → **confirm** with a conditional update: `UPDATE seats SET status='sold', order_id=$o WHERE hold_id=$h AND status='held' AND hold_expires > now()`. All seats updated → issue tickets.",
+          "3. The dangerous race: payment took 11 minutes, the hold expired at 10, the sweeper freed the seat and someone else held it. A plain `SET status='sold'` would sell it to both. The conditional confirm updates **0 rows**, so you know the seat is no longer yours: refund (or void the authorisation) and apologise.",
+          "Better: **authorise** the card first, confirm the seats, then **capture**. If the confirm fails, void the authorisation and the customer never sees a charge.",
+          "If the confirm step crashes after payment, a reconciliation job finds paid orders without tickets and finishes or refunds them. The order record and idempotency keys make that retry safe.",
+        ],
+      },
+      {
+        h: "Flash sales: the virtual waiting room",
+        items: [
+          "If 10M browsers hit the booking API at 10:00:00, nothing survives: the database is fine at a few thousand holds per second, not at millions of requests. Errors make users refresh, which multiplies the load (a retry storm).",
+          "A **virtual waiting room** sits in front (at the CDN/edge): everyone who arrives gets a queue position in a signed token; the edge serves a static \"you're in line\" page that polls cheaply.",
+          "The room **admits users at a fixed rate** the booking system can handle (say 2,000/minute for a 60K-seat venue), giving each a short-lived admission token that the booking API checks.",
+          "People arriving before the start get a random position among the early arrivals (a lottery) so being one millisecond faster with a script doesn't matter; after the start it's first in, first out.",
+          "When the event sells out, the room tells everyone still waiting immediately instead of letting them in to find nothing.",
+        ],
+      },
+      {
+        h: "Hot rows and scaling the write path",
+        items: [
+          "All contention for one event lands on one partition. That's fine: holds are cheap single-row updates (a few thousand per second on one primary), and the waiting room keeps the arrival rate inside that.",
+          "**General admission**: one `remaining` counter is a single hot row. Use `UPDATE tiers SET remaining = remaining - $n WHERE remaining >= $n`, and if that row becomes the bottleneck, split the inventory into **buckets** (e.g. 20 rows of 2,500 tickets each) and pick a random bucket per request.",
+          "Keep the seat map and event pages fully cached; only holds, confirms and releases reach the database.",
+          "Pre-scale for known on-sale times, and load-test with the real seat map, since \"everyone wants row A\" is a different load than uniform random seats.",
+        ],
+      },
+      {
+        h: "Fairness, limits and bots",
+        items: [
+          "Limit tickets per user, per payment card and per address (e.g. 4), checked inside the hold transaction (count active holds + sold for that user).",
+          "Bots try to grab and hold hundreds of seats to resell. Per-user limits, account age, verified phone numbers and bot detection at the waiting room are the defences; short hold TTLs limit the damage.",
+          "Presale codes and verified-fan registration move part of the demand before the on-sale and let you admit fans in waves.",
+        ],
+      },
+      {
+        h: "Edge cases",
+        items: [
+          "**Double click / retry on Pay**: order is unique per holdId, and payment uses holdId as the idempotency key, so a retry returns the same order.",
+          "**Group of 4 with only scattered seats**: hold all-or-nothing, and suggest the best available block instead of letting users hold seats one by one and leave fragments.",
+          "**Hold service crashes after the DB update**: the hold exists but the user never got the id. It expires on its own; the user picks again.",
+          "**Cache shows free, hold fails**: return \"just taken\" with a fresh map and alternatives, not an error page.",
+          "**Refunds and resale** put seats back through the same conditional updates (`sold → free` or `sold → resale_listed`), so they can't collide with active holds.",
         ],
       },
     ],
-    questions: ["10M users hit 'buy' for 50K seats at once — what happens?"],
+    code: {
+      lang: "ts",
+      src: `// Hold: check and write in ONE statement. All requested seats or none.
+async function hold(userId: string, eventId: string, seatIds: string[]) {
+  const holdId = crypto.randomUUID();
+  return db.tx(async (tx) => {
+    const mine = await tx.oneValue(
+      "SELECT count(*) FROM seats WHERE event_id=$1 AND held_by=$2 AND status IN ('held','sold')", [eventId, userId]);
+    if (mine + seatIds.length > 4) throw new LimitError("max 4 tickets per fan");
+
+    const { rowCount } = await tx.exec(
+      \`UPDATE seats SET status='held', hold_id=$1, held_by=$2, hold_expires=now() + interval '10 minutes'
+        WHERE event_id=$3 AND seat_id = ANY($4)
+          AND (status='free' OR (status='held' AND hold_expires < now()))\`,   // expired = free
+      [holdId, userId, eventId, seatIds]);
+    if (rowCount !== seatIds.length) throw new TakenError(); // roll back: someone got one of them first
+    return { holdId, expiresAt: Date.now() + 600_000 };
+  });
+}
+
+// Confirm after payment: only if the hold is still ours and not expired.
+async function confirm(holdId: string, orderId: string, seatCount: number, payment: Payment) {
+  const { rowCount } = await db.exec(
+    \`UPDATE seats SET status='sold', order_id=$2
+      WHERE hold_id=$1 AND status='held' AND hold_expires > now()\`, [holdId, orderId]);
+  if (rowCount === seatCount) { await payments.capture(payment.id, { idempotencyKey: holdId }); return "ticketed"; }
+  await payments.void(payment.id, { idempotencyKey: holdId });   // too late: someone else has the seat now
+  await db.exec("UPDATE seats SET status='free', hold_id=NULL WHERE hold_id=$1 AND status='held'", [holdId]);
+  return "expired";
+}`,
+    },
+    tradeoffs: [
+      ["Conditional UPDATE on the seat row", "Default: simple, correct, one round trip", "All writes for an event hit one partition"],
+      ["Redis SET NX holds", "Very hot events; sub-millisecond holds", "Second store to keep consistent with the DB"],
+      ["SELECT … FOR UPDATE", "Multi-step logic inside one transaction", "Locks held across round trips; queues users"],
+      ["Hold TTL 5–10 min", "Seated events with payment steps", "Seats look sold out until abandoned holds expire"],
+      ["Authorize → confirm → capture", "Avoid charging users who lose the expiry race", "Extra payment API calls; auth expiry to manage"],
+      ["Virtual waiting room", "Any on-sale with demand >> capacity", "Users wait; extra edge infrastructure"],
+      ["Bucketed counters for general admission", "One tier with very high write rate", "Slightly uneven sell-out across buckets"],
+    ],
+    questions: [
+      "10M users hit Buy for 60K seats at 10:00. Walk through what each layer does in the first minute.",
+      "Two users click the same seat in the same millisecond. Show exactly how you guarantee only one gets it.",
+      "Why isn't a cached seat map enough to decide availability?",
+      "A user's payment completes 30 seconds after their hold expired and someone else now holds the seat. What happens?",
+      "How do you release seats from abandoned carts, and how quickly do they reappear?",
+      "How do you handle a group of 4 who want seats together?",
+      "General admission with 50K identical tickets: how do you avoid a single hot counter?",
+      "How do you stop bots from holding thousands of seats?",
+      "The user double-clicks Pay. What prevents two charges and two orders?",
+      "How would you make the waiting room fair to people who arrived before the sale started?",
+    ],
+    staff: [
+      "Puts the guarantee in one place: an atomic conditional update on the seat row for hold, and again for confirm, with the cache treated as a hint.",
+      "Handles the expiry/payment race explicitly (authorise → conditional confirm → capture or void) and reconciles paid orders without tickets.",
+      "Shapes load with a waiting room sized to the database's hold rate, instead of trying to scale the database to the crowd.",
+      "Splits hot general-admission counters into buckets and keeps each event's writes on one shard.",
+      "Covers fairness and abuse: per-user limits inside the transaction, lottery for early arrivals, short TTLs against hoarding.",
+    ],
   },
   {
     slug: "live-sports-streaming",
