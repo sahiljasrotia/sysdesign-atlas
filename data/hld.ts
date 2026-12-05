@@ -1492,22 +1492,186 @@ function normalise(raw: string, base: string): string | null {
     slug: "job-scheduler",
     title: "Distributed Job Scheduler",
     level: "Advanced",
-    minutes: 15,
-    summary: "Cron at scale: time-bucketed storage, leasing, at-least-once execution, retries and fairness.",
-    tags: ["scheduler", "leases", "workflow"],
+    minutes: 35,
+    summary: "Run millions of one-off and cron jobs on time, exactly when they're due and (effectively) once: time-bucketed storage instead of table scans, a two-tier dispatcher, shard ownership with leases and fencing tokens, worker claims with leases and heartbeats, idempotent handlers, retries with backoff and a DLQ, recurring jobs and misfires, the top-of-the-hour herd, and fairness between tenants.",
+    tags: ["scheduler", "leases", "fencing", "queue", "idempotency"],
+    diagram: `Job API ─► Jobs DB (definitions) + Executions table, partitioned by due-time bucket (minute) and shard
+Dispatchers: each owns shards via an etcd lease (with a fencing token)
+   every second: load executions due in the next minutes into an in-memory timing wheel
+   at due time: mark QUEUED (conditional, token-checked) ─► work queue (per priority / tenant)
+Workers: claim (QUEUED → RUNNING, lease_until = now + 30 s) ─► heartbeat extends the lease ─► run idempotent handler
+   ─► mark DONE (conditional on owner) | failure ─► retry at now + backoff·jitter | after N attempts ─► DLQ
+Sweeper: RUNNING with expired lease ─► back to QUEUED (attempt + 1)
+Recurring jobs: next execution created from the cron expression; misfire policy after outages`,
     sections: [
       {
-        h: "Design",
+        h: "Requirements & numbers",
         items: [
-          "Jobs stored with `next_run_at`; partitioned into **time buckets** (e.g. minute) and shards.",
-          "Scheduler nodes own shards (via etcd leases), poll due jobs, enqueue to a work queue.",
-          "Workers claim with **visibility timeout / lease**; heartbeats extend lease; idempotent job handlers.",
-          "Retries with backoff, max attempts, DLQ; per-tenant concurrency limits for fairness.",
-          "For complex multi-step flows use a durable workflow engine (Temporal).",
+          "Functional: create **one-off** jobs (\"run at 09:00 tomorrow\") and **recurring** jobs (cron: \"every day at 02:00 Europe/London\"), with a payload, timeout and retry policy; cancel, pause and update them; see each run's status and history.",
+          "Non-functional: **on time** (start within ~1–2 s of the due time), **never lost** (a job that was accepted always runs), **no duplicate side effects**, multi-tenant and highly available.",
+          "Numbers: 10M stored jobs, 100M executions/day ≈ **1,150/s** on average. Cron alignment makes it spiky: \"0 * * * *\" and midnight jobs can push **20–50×** that in the first seconds of an hour.",
+          "Durations range from milliseconds (send an email) to hours (nightly report), so the design can't assume a job finishes before something else goes wrong.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`POST /jobs {schedule: cron | runAt, timezone, payload, timeoutSec, maxAttempts, retryPolicy, idempotencyKey, tenant}` → `jobId`; `PATCH /jobs/{id}` (pause / update), `DELETE /jobs/{id}`, `GET /jobs/{id}/runs`.",
+          "Split the **definition** (`jobs`: schedule, payload, policy) from each **execution** (`executions`: jobId, dueAt, status, attempt, ownerWorker, leaseUntil, fenceToken, startedAt, result).",
+          "Execution id = **`jobId + scheduled time`** (e.g. `job42@2026-12-05T02:00Z`). It's deterministic, so creating the same execution twice is a no-op and handlers can use it as their idempotency key.",
+          "Status machine: `PENDING → QUEUED → RUNNING → DONE`, plus `RETRY_WAIT`, `FAILED → DLQ` and `CANCELLED`. Every transition is a **conditional update** on the expected current status.",
+          "Executions are partitioned by **due-time bucket** (minute) and shard: `PK = (shard, bucket)`, sorted by dueAt. History moves to cheaper storage after a retention window.",
+        ],
+      },
+      {
+        h: "Finding due jobs without scanning",
+        items: [
+          "Naive: `SELECT … WHERE next_run_at <= now()` every second. On a 10M-row table it becomes an index range scan that grows with the table and fights with writes; with millions of jobs a pass takes seconds and jobs start late.",
+          "**Time buckets**: the dispatcher reads exactly one small partition per shard per second, `(shard, bucket = current minute)`, filtered by dueAt ≤ now. Cost depends on how many jobs are due now, not on how many are stored.",
+          "Alternative stores: a Redis sorted set per shard (`ZADD due score=dueAt`, then atomically pop `ZRANGEBYSCORE -inf now`), or Cassandra/DynamoDB partitions per bucket. Keep the durable copy in the database either way.",
+          "Far-future jobs (next year) only live in the database; nothing touches them until their bucket comes up.",
+        ],
+      },
+      {
+        h: "Two tiers: durable store and an in-memory timing wheel",
+        items: [
+          "Tier 1 (durable): the executions table, the source of truth.",
+          "Tier 2 (fast): every few seconds each dispatcher **preloads** executions due in the next N minutes from its shards into a **hierarchical timing wheel** (slots per second, per minute). At each tick it fires the slot: no database query at due time.",
+          "Firing = conditional update `PENDING → QUEUED` plus a message on the work queue. If the dispatcher crashes, nothing is lost: the rows are still PENDING and the next owner reloads them.",
+          "Jobs created for the near future (inside the preload window) are added to both the table and the owning dispatcher's wheel, so they aren't missed until the next reload.",
+        ],
+      },
+      {
+        h: "Who dispatches which shard: leases and fencing tokens",
+        items: [
+          "Split executions into e.g. **256 shards** by hash(jobId). Each dispatcher takes ownership of some shards through a **lease** in etcd/ZooKeeper (renewed every second, expires after ~3–10 s).",
+          "When a dispatcher dies, its leases expire and another node takes the shards over, reloading their due executions. Late, but not lost.",
+          "The danger is a **zombie**: a dispatcher pauses (long GC, VM freeze, network partition), its lease expires, a new owner takes over, then the old one wakes up still believing it's the owner and fires its preloaded wheel again.",
+          "Fix with a **fencing token**: every lease grant gets a higher number. Each write carries it (`UPDATE … SET status='QUEUED' WHERE id=? AND shard_token <= :token`), and the store rejects writes with a lower token. The zombie's writes fail and it steps down.",
+        ],
+      },
+      {
+        h: "Claiming and running a job: leases and heartbeats",
+        items: [
+          "Workers pull from the queue and **claim** with a conditional update: `QUEUED → RUNNING, owner = me, leaseUntil = now + 30 s` where status is still QUEUED. Only one claim wins, so duplicate queue messages are harmless.",
+          "While running, the worker **heartbeats**: it extends `leaseUntil` every ~10 s. Long jobs keep their lease as long as the worker is alive.",
+          "A **sweeper** looks for RUNNING executions with an expired lease (the worker crashed or hung) and puts them back to QUEUED with attempt + 1. Without leases, a crashed worker's job would stay RUNNING forever: silently lost.",
+          "A lease shorter than the job with no heartbeat is a classic bug: the sweeper re-queues a job that is still running, a second worker starts it, and both finish.",
+          "Completion is conditional too: `RUNNING → DONE where owner = me`. A worker that lost its lease can't overwrite the newer attempt's state.",
+        ],
+      },
+      {
+        h: "At-least-once, so handlers must be idempotent",
+        items: [
+          "Every recovery path (lease expiry, redelivered message, dispatcher failover) can run a job twice. Exactly-once *execution* isn't possible across crashes; exactly-once *effect* is.",
+          "Pass the execution id to the handler as its **idempotency key**. The downstream API (payments, email) or the handler's own table records processed keys and ignores repeats.",
+          "Make side effects transactional where possible: write the result and \"processed key\" in the same transaction, or use the outbox pattern for messages.",
+          "Long jobs should checkpoint progress (\"rows 0–2M done\") so a retry resumes rather than restarts.",
+        ],
+      },
+      {
+        h: "Retries, backoff, timeouts and the DLQ",
+        items: [
+          "Classify failures: **retriable** (timeout, 503, lock conflict) vs **permanent** (bad payload, 4xx). Only retry the first kind.",
+          "Retry with **exponential backoff and jitter**: `delay = min(cap, base·2^attempt) × random(0.5, 1.5)`, stored as `RETRY_WAIT` with a new dueAt so the normal dispatch path picks it up.",
+          "Retrying immediately turns a downstream outage into a **retry storm**: failing jobs take every worker slot, healthy jobs queue behind them, and the recovering downstream is hit with full force.",
+          "After `maxAttempts`, move the execution to a **dead-letter queue** with its error, alert the owner, and offer a replay button once the cause is fixed.",
+          "Enforce a **hard timeout** per job (kill the worker process or container), and stop scheduling a job whose last N runs all failed (circuit breaker per job or per downstream).",
+        ],
+      },
+      {
+        h: "Recurring jobs, misfires and time zones",
+        items: [
+          "For each cron job, keep `nextRunAt` and create the next execution when the current one is created (\"fixed rate\") or when it finishes (\"fixed delay\"). Creating it ahead keeps the schedule independent of run time.",
+          "**Overlap policy**: if the 02:00 run is still going at 03:00, then allow, skip, or queue the new run. Most reports want \"skip\"; most syncs want \"queue\".",
+          "**Misfire policy** after an outage: a job due every 5 minutes missed 12 runs. **Run all** (12 back-to-back runs, often a burst nobody wants), **run once** (one catch-up run: usual default), or **skip** to the next scheduled time.",
+          "Store schedules with a **time zone** and compute next runs in it: on DST days 02:30 local happens twice or not at all, so define what happens (run once, at the first occurrence).",
+        ],
+      },
+      {
+        h: "The top-of-the-hour herd and fairness",
+        items: [
+          "People write `0 * * * *` and `0 0 * * *`, so a large share of all jobs is due in the same second. Capacity sized for the average leaves those jobs waiting minutes.",
+          "**Spread** jobs that don't need an exact time: let users mark a window (\"sometime in the first 10 minutes\") or hash the job id into an offset (Jenkins' `H` syntax). Preload the wheel early and pre-scale workers before known peaks.",
+          "**Fairness**: one tenant enqueuing 1M jobs mustn't starve the others. Use per-tenant queues with **weighted round-robin** and per-tenant concurrency limits instead of one FIFO.",
+          "Separate **priority classes** (latency-critical vs batch) onto separate queues and worker pools so a nightly batch never delays a 30-second reminder.",
+        ],
+      },
+      {
+        h: "Operating it",
+        items: [
+          "Key metric: **schedule lag** (actual start − dueAt) p50/p99 per tenant and priority. Also queue depth, lease expiries per minute, retry rate, DLQ size, and dispatcher failovers.",
+          "Controls: pause/resume a job or tenant, a kill switch per job type, manual trigger, replay from DLQ, backfill a time range.",
+          "Multi-region: give each job a home region (its shard owners live there); fail shards over to another region with the same lease + fencing rules.",
+          "Multi-step processes (charge → ship → email, with compensation on failure) belong in a **durable workflow engine** (Temporal, Step Functions), which persists every step. The scheduler just starts the workflow.",
         ],
       },
     ],
-    questions: ["How do you make sure a job isn't executed twice by two schedulers?"],
+    code: {
+      lang: "ts",
+      src: `// Claim, heartbeat and complete with conditional updates (SQL-ish pseudocode)
+async function claim(execId: string, me: string): Promise<boolean> {
+  const n = await db.exec(
+    \`UPDATE executions SET status='RUNNING', owner=?, lease_until=now() + interval '30 seconds',
+            attempt = attempt + 1, started_at = now()
+      WHERE id=? AND status='QUEUED'\`, [me, execId]);
+  return n === 1;                       // false: someone else already claimed it
+}
+
+async function run(execId: string, me: string, handler: (key: string) => Promise<void>) {
+  if (!(await claim(execId, me))) return;          // duplicate message, ignore
+  const hb = setInterval(() => db.exec(            // heartbeat keeps the lease alive
+    \`UPDATE executions SET lease_until = now() + interval '30 seconds'
+      WHERE id=? AND owner=? AND status='RUNNING'\`, [execId, me]), 10_000);
+  try {
+    await handler(execId);                          // execId doubles as the idempotency key
+    await db.exec(\`UPDATE executions SET status='DONE' WHERE id=? AND owner=?\`, [execId, me]);
+  } catch (e) {
+    const { attempt, maxAttempts } = await db.get(execId);
+    if (!isRetriable(e) || attempt >= maxAttempts) await moveToDlq(execId, e);
+    else {
+      const delay = Math.min(600, 2 ** attempt) * (0.5 + Math.random()); // backoff + jitter
+      await db.exec(\`UPDATE executions SET status='RETRY_WAIT', due_at = now() + ? * interval '1 second'
+                     WHERE id=? AND owner=?\`, [delay, execId, me]);
+    }
+  } finally { clearInterval(hb); }
+}
+
+// Sweeper: give crashed workers' jobs back to the queue
+setInterval(() => db.exec(
+  \`UPDATE executions SET status='QUEUED', owner=NULL
+    WHERE status='RUNNING' AND lease_until < now()\`), 5_000);`,
+    },
+    tradeoffs: [
+      ["Time-bucketed partitions", "Millions of stored jobs", "Bucket size tuning; jobs moved between buckets on reschedule"],
+      ["Table scan for due jobs", "Thousands of jobs", "Cost grows with table size; late jobs at scale"],
+      ["In-memory timing wheel (preload)", "Second-level accuracy", "Must handle jobs created inside the preload window"],
+      ["Shard leases + fencing tokens", "Several dispatchers", "Needs a coordination service and token checks on every write"],
+      ["Worker lease + heartbeat", "Jobs of any length", "Heartbeat traffic; lease length vs recovery time"],
+      ["At-least-once + idempotent handlers", "Any side effect", "Every handler needs a dedupe key"],
+      ["Backoff + jitter + DLQ", "Unreliable downstreams", "Slower recovery for genuinely transient errors"],
+      ["Per-tenant fair queues", "Multi-tenant platforms", "More queues; a busy tenant drains slower"],
+      ["Workflow engine (Temporal)", "Multi-step processes with compensation", "Another system to run; deterministic workflow code"],
+    ],
+    questions: [
+      "Estimate executions per second on average and at the top of the hour for 100M runs/day.",
+      "Why does `WHERE next_run_at <= now()` stop working at scale, and what replaces it?",
+      "Walk through what happens between a job's due time and its handler starting.",
+      "How do you make sure two dispatchers never fire the same shard? What if one pauses for 20 seconds?",
+      "A worker crashes mid-job. How is the job recovered, and how long does it take?",
+      "A 40-minute job keeps being started twice. What's the bug?",
+      "Why can't you guarantee exactly-once execution, and how do you get exactly-once effects?",
+      "The payment API is down for 15 minutes. What do your retries do to it, and to other tenants?",
+      "The scheduler was down for an hour. What happens to a job that runs every 5 minutes?",
+      "One customer schedules 2M jobs for midnight. How do you keep everyone else on time?",
+    ],
+    staff: [
+      "Separates job definitions from executions with deterministic execution ids, and models every transition as a conditional update.",
+      "Finds due work via time buckets and a preloaded timing wheel, so cost tracks due jobs, not stored jobs.",
+      "Uses shard leases with fencing tokens for dispatchers and leases with heartbeats for workers, and explains the zombie and the too-short-lease failures.",
+      "States the delivery guarantee (at-least-once) and pushes exactly-once effects into idempotent handlers.",
+      "Plans for retry storms, misfires, DST, top-of-hour herds and noisy tenants, and measures schedule lag per tenant.",
+    ],
   },
   {
     slug: "collaborative-editor",
@@ -1832,54 +1996,517 @@ async function confirm(holdId: string, orderId: string, seatCount: number, payme
     slug: "dropbox",
     title: "File Storage & Sync (Dropbox / Google Drive)",
     level: "Advanced",
-    minutes: 18,
-    summary: "Upload, sync and share large files across devices: chunking, presigned uploads, dedup, change notifications and conflict handling.",
-    tags: ["blob-storage", "sync", "chunking"],
+    minutes: 35,
+    summary: "Store files once and keep every device in sync: an upload step by step, fixed vs content-defined chunking, resumable uploads straight to blob storage, dedup and delta sync, a metadata database sharded by namespace with a per-namespace journal, long-poll change notifications and cursors, conflicts without lost edits, shared folders, and garbage collection that never deletes a block a commit still needs.",
+    tags: ["blob-storage", "sync", "chunking", "dedup", "metadata"],
+    diagram: `Device client: watch folder ─► split changed file into blocks (content-defined, ~4 MB) ─► SHA-256 per block
+   ─► Metadata API: "which of these hashes do you lack?" ─► presigned PUT of missing blocks straight to the block store (S3)
+   ─► commit(path, parentRev, blocklist) ─► Metadata DB (sharded by namespace): file row + journal entry (ns, seq)
+Notification service: devices hold long-polls per namespace ─► "something changed" ─► device lists changes since its cursor
+   ─► downloads only blocks it doesn't have (CDN / presigned GET) ─► rebuilds the file locally
+Conflict: commit with a stale parentRev is rejected ─► client keeps its version as a "conflicted copy"
+Block store: content-addressed, erasure-coded; GC deletes unreferenced blocks only after a grace period`,
     sections: [
-      { h: "Core design", items: [
-        "Files are split into **chunks** (~4 MB) identified by content hash; the metadata DB stores file → ordered chunk list + version.",
-        "Clients upload chunks **directly to object storage via presigned URLs**; only missing chunks are sent (**dedup** + delta sync).",
-        "**Sync**: each device keeps a cursor; a change feed (long poll / SSE / push) tells it which files changed, then it fetches new chunk lists.",
-        "**Conflicts**: two offline edits to the same version → keep both ('conflicted copy') or merge for supported types.",
-        "Sharing via ACLs on folders; links with signed, expiring tokens; downloads through a CDN.",
-      ] },
+      {
+        h: "Requirements & numbers",
+        items: [
+          "Functional: upload and download files of any size, keep every device of a user in sync automatically, work offline, share folders and links, keep version history.",
+          "Non-functional: **never lose or corrupt a file**, sync changes to other devices within seconds, efficient on slow and flaky networks, cheap to store at exabyte scale.",
+          "Numbers: 500M users, 100M daily active, ~2 changed files each per day ≈ **2,300 commits/s**. At an average 1 MB per change, ~200 TB/day of new data before dedup.",
+          "Metadata is the scaling problem: hundreds of billions of file rows and a change journal every device reads. The bytes go to blob storage; the hard design work is in metadata and sync.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "Blocks: `PUT /blocks/{sha256}` (presigned, straight to the store), `POST /blocks/missing {hashes}` → the ones the server lacks, `GET /blocks/{sha256}` (CDN, signed).",
+          "Files: `POST /commit {namespace, path, parentRev, blocklist, size, mtime}` → new `rev`, or `409 conflict`. `GET /files/{ns}/{path}?rev=` returns the blocklist.",
+          "Sync: `GET /changes?ns=&cursor=` → entries after the cursor and a new cursor; `GET /notify?cursors=` long-polls until any namespace changes.",
+          "Tables: `files (ns, path) → rev, blocklist[], size, deleted`; `journal (ns, seq) → path, rev, op`; `blocks (hash) → size, location, refcount`; `namespaces` (a user's root, each shared folder) and `mounts` (where a namespace appears in a user's tree).",
+          "A file is just an **ordered list of block hashes**. Two files with the same content share all their blocks; an old version is an old blocklist.",
+        ],
+      },
+      {
+        h: "An upload, step by step",
+        items: [
+          "1. The client notices a change (file watcher), waits for writes to settle, and splits the file into blocks, hashing each with SHA-256.",
+          "2. It asks the metadata API which hashes are missing. For an edited file, usually only one or two blocks are new.",
+          "3. It uploads the missing blocks **directly to the block store** with presigned URLs, several in parallel. App servers never carry file bytes.",
+          "4. It **commits** the new blocklist with the revision it started from (`parentRev`). The server checks every block exists, writes the file row and a journal entry in one transaction, and returns the new rev.",
+          "5. The notification service tells the user's other devices; they fetch the change and download the blocks they don't have.",
+          "A commit is atomic: other devices see either the old version or the new one, never a half-uploaded file.",
+        ],
+      },
+      {
+        h: "Chunking: fixed size vs content-defined",
+        items: [
+          "**Fixed-size** blocks (every 4 MB) are simple, but inserting one byte near the start shifts every boundary: every block hash changes and the whole file is uploaded again.",
+          "**Content-defined chunking (CDC)** cuts where a rolling hash over a small window (e.g. 48 bytes) matches a pattern (`hash % 4M == 0`), with min/max sizes. Boundaries follow the content, so an insertion only changes the block it lands in.",
+          "Average block ~4 MB keeps the blocklist short (a 10 GB file ≈ 2,500 hashes) while making edits cheap; very small files are stored as a single block.",
+          "Hash on the client so the server can dedup before receiving bytes, and verify the hash on the server so a buggy or malicious client can't store wrong content under a hash.",
+        ],
+      },
+      {
+        h: "Resumable uploads",
+        items: [
+          "A 5 GB file over Wi-Fi on a train will be interrupted. A single `PUT` of the whole file restarts from zero after every drop and may never finish.",
+          "Blocks make uploads resumable for free: each block is its own request, the server remembers which hashes it has, and after a reconnect the client asks `missing` again and continues.",
+          "Upload 4–8 blocks in parallel to fill the link; retry each failed block with backoff; cap memory by streaming from disk.",
+          "Uploaded-but-uncommitted blocks are invisible until the commit, so an abandoned upload leaves only garbage for GC, never a broken file.",
+        ],
+      },
+      {
+        h: "Dedup and delta sync",
+        items: [
+          "Blocks are **content-addressed**: the same 4 MB stored twice has the same hash and is kept once. A small edit to a 1 GB file uploads one block, not 1 GB (**delta sync**).",
+          "Downloads benefit too: a device keeps a local block cache, so a changed file is rebuilt from blocks it already has plus the new ones.",
+          "**Cross-user dedup** saves the most (shared attachments, installers) but leaks information: \"does anyone have this file?\" can be probed by uploading a hash. Limit dedup to a user or organisation, or require proof that the client actually has the bytes.",
+          "Track a **refcount** (or reference lists) per block so storage can be reclaimed when no file version uses it any more.",
+        ],
+      },
+      {
+        h: "Metadata at scale: namespaces and journals",
+        items: [
+          "Shard metadata by **namespace id** (a user's root, or one shared folder). Everything a sync or a folder operation touches lives in one shard, so commits, moves and renames are single-shard transactions.",
+          "Each namespace has a **journal**: an append-only list of changes with an increasing `seq`. A device's sync position is simply \"namespace 77, seq 18,201\".",
+          "A shared folder is its own namespace, **mounted** into each member's tree. An edit writes one journal entry in that namespace, however many members it has.",
+          "The alternative, copying every change into each member's personal journal, turns one edit in a 50,000-person company folder into 50,000 writes.",
+          "Huge namespaces (a company drive with 100M files) may need sub-sharding by path prefix; keep the journal per namespace so ordering stays simple.",
+        ],
+      },
+      {
+        h: "Sync: notifications and cursors",
+        items: [
+          "Polling every 30 s from 30M online devices is 1M requests/s, almost all answering \"nothing changed\", and changes still arrive 15 s late on average.",
+          "**Long-poll**: each device holds one open request listing its namespaces and cursors. The notification service (millions of idle connections) answers the moment a namespace's seq moves.",
+          "On a notification the device calls `/changes?cursor=` to get what changed, applies it in seq order, and stores the new cursor. Notifications carry no data, so a lost one just means the next poll catches up.",
+          "**Echo suppression**: a device ignores journal entries it wrote itself. Rate-limit notifications for namespaces that change constantly.",
+        ],
+      },
+      {
+        h: "Conflicts without lost edits",
+        items: [
+          "Every commit says which revision it was based on. If the file's current rev differs, someone else changed it first: the server answers `409 conflict` instead of overwriting.",
+          "The client then keeps its version as **\"plan (Maya's laptop conflicted copy).docx\"**, downloads the server version, and lets the person merge. Nothing is silently lost.",
+          "**Last writer wins** (no parentRev check) is simpler and loses data: an offline laptop coming back online overwrites the phone's newer edit without anyone noticing.",
+          "Define the other cases: edit vs delete (keep the edit, restore the file), rename vs edit (follow the rename), two creates of the same path (rename one). Real-time co-editing needs OT/CRDTs: a different product.",
+        ],
+      },
+      {
+        h: "Storage, durability and garbage collection",
+        items: [
+          "Durability: **erasure coding** (e.g. 6 data + 3 parity fragments across zones) gives better durability than 3 copies at ~1.5× storage instead of 3×. Verify block hashes on read and scrub in the background.",
+          "Cost: tier blocks nobody has read for months to colder storage; keep versions and trash for a retention window (e.g. 30 days), then drop their references.",
+          "**Garbage collection** deletes blocks with no references. Uploaded-but-not-yet-committed blocks also have no references, so a naive GC deletes them mid-upload and the commit fails.",
+          "Fix: only collect blocks unreferenced for longer than a **grace period** (e.g. 24 h), and have the commit check that every block exists (re-upload if not).",
+          "Downloads: signed, short-lived URLs served through a CDN with range requests; permissions are checked on metadata, never by obscurity of a hash.",
+        ],
+      },
     ],
-    questions: ["How do you upload a 50 GB file over a flaky connection?", "Two devices edit the same file offline. What happens?"],
-    staff: ["Discusses storage cost (dedup ratio, tiering to cold storage) and the metadata DB as the true scaling bottleneck."],
+    code: {
+      lang: "ts",
+      src: `// Client: content-defined chunking + upload only missing blocks + conditional commit
+function chunks(buf: Uint8Array, avg = 4 << 20, min = 1 << 20, max = 8 << 20): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  let start = 0, h = 0;
+  for (let i = 0; i < buf.length; i++) {
+    h = ((h << 1) + GEAR[buf[i]]) >>> 0;              // rolling "gear" hash over recent bytes
+    const len = i - start + 1;
+    if ((len >= min && (h & (avg - 1)) === 0) || len >= max) {   // boundary depends on content
+      out.push(buf.subarray(start, i + 1)); start = i + 1; h = 0;
+    }
+  }
+  if (start < buf.length) out.push(buf.subarray(start));
+  return out;
+}
+
+async function sync(path: string, buf: Uint8Array, parentRev: number) {
+  const blocks = chunks(buf).map((b) => ({ b, hash: sha256hex(b) }));
+  const missing = new Set(await api.post("/blocks/missing", { hashes: blocks.map((x) => x.hash) }));
+  await parallel(blocks.filter((x) => missing.has(x.hash)), 6, async ({ b, hash }) => {
+    const url = await api.post("/blocks/upload-url", { hash });      // presigned, expires in minutes
+    await retry(() => fetch(url, { method: "PUT", body: b }));        // resumable: per-block retries
+  });
+  const res = await api.post("/commit", { path, parentRev, blocklist: blocks.map((x) => x.hash) });
+  if (res.status === 409) {                                           // someone else changed it first
+    await api.post("/commit", { path: conflictedCopyName(path), parentRev: 0, blocklist: blocks.map((x) => x.hash) });
+    await download(path);                                             // fetch their version too
+  }
+}`,
+    },
+    tradeoffs: [
+      ["Content-defined chunking", "Files edited in place (documents, databases, archives)", "More CPU on the client; variable block sizes"],
+      ["Fixed-size chunking", "Append-only or rarely edited files", "One insertion re-uploads everything after it"],
+      ["Presigned direct-to-store uploads", "Any real scale", "URL issuance, expiry and abuse limits"],
+      ["Cross-user dedup", "Maximum storage savings", "Information leak via hash probing"],
+      ["Namespace-sharded metadata + journal", "Shared folders, consistent sync order", "Very large namespaces need sub-sharding"],
+      ["Long-poll notifications", "Seconds-level sync for millions of devices", "Millions of idle connections to hold"],
+      ["parentRev conflict check", "Any multi-device editing", "Users see conflicted copies to merge by hand"],
+      ["Erasure coding", "Exabyte storage", "Slower rebuilds and small reads"],
+      ["GC with a grace period", "Uploads that commit later", "Garbage lives a little longer"],
+    ],
+    questions: [
+      "Estimate commits per second and daily new data for 100M daily users.",
+      "Walk through uploading a 1 GB file, from the file watcher to the other devices.",
+      "Why do file bytes not go through your API servers?",
+      "You insert one line at the top of a 400 MB CSV. How much is uploaded with fixed-size vs content-defined chunks?",
+      "How do you upload a 50 GB file over a connection that drops every few minutes?",
+      "How does dedup work, and why might cross-user dedup be a privacy problem?",
+      "How do you shard metadata, and why does a shared folder with 50,000 members matter?",
+      "How does a phone learn about a change within a second without polling?",
+      "A laptop edits offline while the phone edits the same file. What happens when the laptop reconnects?",
+      "Garbage collection deleted blocks a user was still uploading. How do you prevent it?",
+    ],
+    staff: [
+      "Separates bytes (content-addressed blocks in blob storage) from metadata (files as blocklists) and keeps app servers out of the data path.",
+      "Explains content-defined chunking and how it makes delta sync, dedup and resumable uploads work together.",
+      "Shards metadata by namespace with a per-namespace journal, so shared folders cost one write and sync is \"read after my cursor\".",
+      "Designs sync as long-poll notification + cursor fetch, with conditional commits that turn races into conflicted copies, never lost edits.",
+      "Covers durability (erasure coding, scrubbing), cost (tiering, retention) and a GC that can't race in-flight uploads.",
+    ],
   },
   {
     slug: "top-k",
     title: "Top-K / Trending (YouTube Top Videos)",
     level: "Advanced",
-    minutes: 15,
-    summary: "Most-viewed items over sliding windows at massive event rates: exact batch counts vs streaming approximations, and serving precomputed leaderboards.",
-    tags: ["streaming", "count-min", "heavy-hitters"],
+    minutes: 35,
+    summary: "The 100 most-viewed videos of the last hour, updated every minute, at a million views a second: why a counter per video in a database fails, pre-aggregating in a stream, partitioning by video so per-partition top-K merges exactly, salting hot keys with a two-stage merge, sliding windows from minute buckets, Count-Min sketches when exact counts don't fit, precomputed leaderboards, and keeping bots out.",
+    tags: ["streaming", "count-min", "heavy-hitters", "kafka", "windowing"],
+    diagram: `View events (1M/s) ─► Kafka topic "views", partitioned by videoId (hot videos salted: videoId#0..7)
+   ─► stream counters (one per partition): in-memory counts per (video, minute), dedupe per viewer
+        ─► every minute: window count = sum of the last 60 minute buckets (add newest, subtract expired)
+        ─► local top-K per partition (exact map or Count-Min sketch + candidate heap)
+   ─► merger: [salted? first sum partial counts per video] ─► merge partition top-Ks ─► global top-K
+   ─► leaderboard store (per window / region / category), versioned ─► Top-K API ─► CDN (60 s)
+Minute counts ─► OLAP / data lake ─► batch job recomputes long windows exactly and corrects the stream`,
     sections: [
-      { h: "Design", items: [
-        "View events → Kafka (partitioned by item) → stream processor keeps **counts per item per minute** (local pre-aggregation to cut traffic).",
-        "Per partition, maintain a **min-heap of top K**; a merger combines partition heaps. Approximate with **Count-Min + heap** when cardinality is huge.",
-        "Windows (1 h / 24 h / 7 d) built from minute buckets; results written to a cache / sorted set for O(1) reads.",
-        "Lambda/Kappa: fast approximate stream results, corrected by an exact batch job (Spark) for long windows.",
-      ] },
+      {
+        h: "Requirements & numbers",
+        items: [
+          "Functional: return the top K (e.g. 100) most-viewed videos for the last **1 hour, 24 hours and 7 days**, refreshed every minute; optionally per region and category.",
+          "Non-functional: ingest **1M views/s** at peak (~86B/day) over ~1B videos; leaderboard reads are hot (100K/s) and must be fast; results may be a minute behind; small inaccuracy is acceptable for trending, but not for anything billed.",
+          "Per hour that's 3.6B events touching maybe 50–100M distinct videos. Exact per-video counters for that window are tens of GB; for all windows, regions and categories, much more.",
+          "Two separate problems: **counting** at a million events per second, and **selecting** the top K from tens of millions of counts every minute.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`GET /top?window=1h&k=100&region=GB&category=music` → `[{videoId, title, views, rank, change}]`, plus `asOf` time.",
+          "Event: `{videoId, viewerId/sessionId, ts, region, watchedSeconds}`. Count only qualifying views (e.g. watched > 30 s) and dedupe per viewer.",
+          "Minute buckets: `(videoId, minute) → count`, written in batches to an OLAP store / data lake for long windows and audits.",
+          "Leaderboards: one precomputed list per (window, region, category), stored as a sorted set or a JSON blob with a version; reads never compute anything.",
+        ],
+      },
+      {
+        h: "Why a counter per video fails",
+        items: [
+          "`UPDATE videos SET views = views + 1` per view is **1M writes/s** to one table, and a viral video turns its single row into a lock hotspot.",
+          "Even with counters in Redis, \"top 100 over the last hour\" needs per-minute history (to expire old views) and a sort over tens of millions of keys.",
+          "And `ORDER BY views DESC LIMIT 100` over 1B rows on every page load is a full scan each time.",
+          "The fix is a stream: count in memory, close to the data, emit small aggregates, and precompute the answer once per minute.",
+        ],
+      },
+      {
+        h: "Counting in a stream with pre-aggregation",
+        items: [
+          "Views go to Kafka **partitioned by videoId**; one stream task per partition owns all the counts for its videos.",
+          "Each task keeps an in-memory map `(videoId, minute) → count` and flushes once a minute: 60M views become ~1M small rows (one per active video per minute): a 60× drop, more with combining at the edge.",
+          "Exactly-once (or effectively-once) via Kafka offsets committed with checkpoints of the counts; a crash replays from the last checkpoint.",
+          "Producers or edge servers can **pre-aggregate** too (count locally for 5 s, send `videoId +37`), cutting Kafka traffic for popular videos.",
+        ],
+      },
+      {
+        h: "Top-K per partition, and when merging is exact",
+        items: [
+          "Each partition computes its **local top K** (a min-heap of size K while scanning its counts: O(n log K)). A merger takes the P local lists and keeps the best K.",
+          "This is **exact only because each video lives in exactly one partition**: its full count is in one local list. A video can't be 101st everywhere and 1st overall.",
+          "If events are spread randomly (or round-robin) across partitions, each partition holds a fraction of every video's count. Merging local top-Ks then undercounts videos that missed some local lists, and the global ranking is wrong.",
+          "With random partitioning you need a **second stage** that re-groups partial counts by videoId before selecting the top K, which is exactly what partitioning by video does for free.",
+        ],
+      },
+      {
+        h: "Hot videos: salting with a two-stage merge",
+        items: [
+          "A live event or viral video can be 20–30% of all views. Partitioned by videoId, that's one partition doing several times its share: its consumer lags and the leaderboard goes stale.",
+          "**Salt** hot keys: send `videoId#0..7` to 8 partitions, so the load spreads. Detect hot keys from the previous minute's counts (or a static list).",
+          "Salting splits the count, so add a **second stage**: partial counts are re-keyed by plain videoId and summed (small: one row per salted key per minute) before the top-K merge.",
+          "Pre-aggregating at the producers helps hot keys the most: 300K views/s for one video become a few thousand `+n` messages.",
+        ],
+      },
+      {
+        h: "Sliding windows from minute buckets",
+        items: [
+          "\"Last hour\" is a **sliding** window. Keep 60 minute buckets per video and a running total: each minute add the newest bucket and subtract the one falling out.",
+          "A **tumbling** window (\"this hour so far\") is simpler but resets on the hour: at 14:02 the leaderboard is based on two minutes of data and the video that exploded at 13:55 is gone.",
+          "Longer windows use coarser buckets: 24 h from hourly buckets, 7 days from daily or hourly ones, all-time as a separate counter. Memory stays bounded.",
+          "Selection must handle counts going down (expiring minutes), which a simple heap doesn't. Recompute the local top K from the running totals each minute, or keep a sorted structure (skip list / sorted set) that supports decrements.",
+        ],
+      },
+      {
+        h: "Approximate counting: Count-Min sketch",
+        items: [
+          "Exact counts need memory per distinct video in the window: 50–100M keys ≈ tens of GB per window, more per region and category.",
+          "A **Count-Min sketch** is a d × w table of counters (e.g. 4 × 2,048). Each view increments one counter per row (chosen by d hash functions); the estimate is the **minimum** of the d counters.",
+          "It never undercounts; it overcounts by at most ε·N (ε ≈ e/w) with probability 1−δ (δ ≈ e^−d). Memory is fixed whatever the number of videos, and sketches add up, so minute sketches sum into window sketches.",
+          "The sketch can't list items, so pair it with a **candidate heap**: keep the K (or 4K) items with the highest estimates seen so far. Too small a width (e.g. 64) and small videos collide with big ones and get into the top.",
+          "Fine for trending; for anything paid or audited, use exact counts (or a batch recount).",
+        ],
+      },
+      {
+        h: "Serving, freshness and correction",
+        items: [
+          "Once a minute the merger writes the new leaderboard (versioned, swapped atomically) to a cache / KV store. `GET /top` is a single key read, cached at the CDN for 30–60 s.",
+          "Computing top-K on each request (scan counts, sort, merge) costs seconds of CPU per read; at 100K reads/s it's impossible. Precompute every combination that's actually requested.",
+          "**Lambda**: the stream gives fast, slightly approximate numbers; a batch job over the raw minute data recomputes long windows exactly and overwrites. **Kappa**: one streaming job, replayed from Kafka's retention when logic changes.",
+          "Expose `asOf` so clients know how fresh the list is, and monitor consumer lag per partition: a lagging partition silently biases the leaderboard.",
+        ],
+      },
+      {
+        h: "Trending vs most-viewed, and abuse",
+        items: [
+          "**Trending** isn't raw count: it's velocity relative to the video's own baseline (\"views this hour vs its usual hour\"), often with decay and per-region normalisation. Same pipeline, different score.",
+          "**Bots and view farms** inflate counts. Dedupe per viewer/session per window (count a viewer once or cap them), require a minimum watch time, and filter known bad IPs/devices before counting.",
+          "Heavier fraud checks run with a delay; publish provisional ranks and let the batch correction remove fraudulent views.",
+          "Product rules on top: hide removed or restricted videos at serve time, and diversify (not ten videos from one channel).",
+        ],
+      },
     ],
-    questions: ["Top 100 videos in the last hour, updated every minute, at 1M views/s.", "Why can't you merge per-partition top-K exactly?"],
+    code: {
+      lang: "ts",
+      src: `// One stream task (owns one Kafka partition, keyed by videoId): minute buckets, sliding window, local top-K
+const W = 60;                                         // window in minutes
+const buckets = new Map<number, Map<string, number>>(); // minute -> videoId -> count
+const total = new Map<string, number>();              // running window total per video
+const seen = new Set<string>();                       // viewerId|videoId for dedupe (TTL = window)
+
+function onView(e: { videoId: string; viewerId: string; ts: number }) {
+  const key = e.viewerId + "|" + e.videoId;
+  if (seen.has(key)) return;                          // one counted view per viewer per window
+  seen.add(key);
+  const m = Math.floor(e.ts / 60_000);
+  const b = buckets.get(m) ?? new Map(); buckets.set(m, b);
+  b.set(e.videoId, (b.get(e.videoId) ?? 0) + 1);
+  total.set(e.videoId, (total.get(e.videoId) ?? 0) + 1);
+}
+
+function everyMinute(nowMin: number, k: number) {
+  const expired = buckets.get(nowMin - W);            // slide: subtract the minute falling out
+  if (expired) {
+    for (const [v, c] of expired) { const n = total.get(v)! - c; n > 0 ? total.set(v, n) : total.delete(v); }
+    buckets.delete(nowMin - W);
+  }
+  const heap = new MinHeap<[number, string]>();       // local top-K in O(n log k)
+  for (const [v, c] of total) {
+    if (heap.size < k) heap.push([c, v]);
+    else if (c > heap.peek()[0]) { heap.pop(); heap.push([c, v]); }
+  }
+  emit("local-topk", heap.toArray());                 // exact to merge: each video lives in one partition
+}
+
+// Merger: global top-K = best K of the union of local lists
+function merge(locals: [number, string][][], k: number) {
+  return locals.flat().sort((a, b) => b[0] - a[0]).slice(0, k);
+}`,
+    },
+    tradeoffs: [
+      ["Partition by videoId", "Default for exact top-K", "Hot videos overload one partition"],
+      ["Salting + two-stage merge", "Viral / live content", "Extra aggregation stage; hot-key detection"],
+      ["Stream pre-aggregation", "Any high event rate", "State to checkpoint; results lag by the flush interval"],
+      ["Sliding window from minute buckets", "\"Last hour\" leaderboards", "Memory for 60 buckets; handle decrements"],
+      ["Tumbling window", "\"Today so far\" style metrics", "Resets at the boundary; jumpy rankings"],
+      ["Exact counts", "Audited numbers, moderate cardinality", "Memory grows with distinct items"],
+      ["Count-Min sketch + heap", "Huge cardinality, approximate OK", "Overcounts; needs width tuning; no exact numbers"],
+      ["Precomputed leaderboards", "Hot reads", "Fixed set of (window, region, category) combinations"],
+      ["Lambda (stream + batch)", "Fast and eventually exact", "Two code paths to keep consistent"],
+    ],
+    questions: [
+      "Top 100 videos of the last hour, updated every minute, at 1M views/s: sketch the pipeline.",
+      "Why not keep a view counter per video in the database?",
+      "Why is merging per-partition top-K lists exact when you partition by videoId, and wrong with random partitioning?",
+      "A live stream gets 30% of all views. What breaks and how do you fix it without breaking correctness?",
+      "How do you compute a sliding 1-hour window, and why does a heap alone not work?",
+      "Sliding vs tumbling windows: what does a user see at 14:02 with each?",
+      "How does a Count-Min sketch work, what error does it make, and how do you get top-K out of it?",
+      "How are leaderboard reads served at 100K/s?",
+      "How do you stop a bot farm from putting a video in the top 10?",
+      "How is \"trending\" different from \"most viewed\"?",
+    ],
+    staff: [
+      "Separates counting from selection, and moves both into a stream with pre-aggregation and minute buckets.",
+      "Explains why partitioning by key makes per-partition top-K merge exact, and how salting needs a re-keying stage to stay exact.",
+      "Builds sliding windows from buckets with add/subtract, and chooses exact vs Count-Min with stated memory and error.",
+      "Precomputes and versions leaderboards, monitors partition lag, and corrects with a batch (lambda) or replay (kappa).",
+      "Treats trending scores, dedupe per viewer, bot filtering and product rules as part of the design.",
+    ],
   },
   {
     slug: "ad-click-aggregator",
     title: "Ad Click Aggregator",
     level: "Advanced",
-    minutes: 16,
-    summary: "Count clicks per ad per minute for billing and dashboards: event-time windows, dedup, exactly-once counting, late events and reconciliation.",
-    tags: ["streaming", "flink", "exactly-once"],
+    minutes: 35,
+    summary: "Count ad clicks per ad per minute for dashboards and billing at 10K+ clicks/s: logging the click before the redirect, event-time windows with watermarks and late updates, dedupe by clickId, exactly-once with checkpoints and idempotent sinks, hot ads, fraud filtering and the batch reconciliation that produces the invoice.",
+    tags: ["streaming", "flink", "exactly-once", "watermarks", "olap"],
+    diagram: `User clicks ad ─► click/redirect service: validate signed impression, log {clickId, adId, ts} to Kafka, then 302 to advertiser
+Kafka "clicks" (partitioned by adId, hot ads salted, retained 7 days) ─► raw click lake (S3, by hour)
+   ─► stream aggregator (Flink): dedupe by clickId ─► fraud filter ─► 1-minute event-time windows per ad
+        watermark = newest event time − 30 s closes a minute; clicks up to 5 min late update its row
+        state (counts, seen clickIds) + Kafka offsets checkpointed every 30 s
+   ─► OLAP store: UPSERT (adId, minute) = count  (replays rewrite the same value) ─► query API / dashboards
+Nightly: lake ─► reconciliation (exact dedupe + full fraud model) ─► rewrite rows ─► billing`,
     sections: [
-      { h: "Design", items: [
-        "Click → redirect service logs the event (with a signed impression id) to Kafka before redirecting the user.",
-        "Flink keyed by adId: **tumbling 1-minute event-time windows**, watermark for mobile delays, allowed lateness + side output for stragglers.",
-        "**Dedup** by click id (fraud and retries); checkpoints + transactional sink for exactly-once counts into an OLAP store (Druid/Pinot/ClickHouse).",
-        "Advertiser queries hit pre-aggregated rollups; a nightly batch over raw events **reconciles** billing numbers.",
-      ] },
+      {
+        h: "Requirements & numbers",
+        items: [
+          "Functional: record every ad click and redirect the user to the advertiser; advertisers query clicks per ad / campaign over time ranges (minute granularity for recent data, hourly/daily for older); finance bills from the same numbers.",
+          "Non-functional: ~10K clicks/s average, **50K/s peak** (big events); redirect p99 < 50 ms; dashboards fresh within ~1–2 minutes; billing numbers **exact**: no loss, no double counting, fraud removed.",
+          "~1B clicks/day × ~200 bytes ≈ 200 GB/day raw. Aggregated rows (ad × minute) are far smaller: 10M active ads × 1,440 minutes is the upper bound, most ads have few clicks.",
+          "Two consumers with different needs: dashboards want fast and approximately right; billing wants exactly right and can wait hours. The design serves both from one log.",
+        ],
+      },
+      {
+        h: "API & data model",
+        items: [
+          "`GET /click?impression=<signed token>` → logs the click, returns `302 Location: advertiser URL`. The token carries adId, campaign, placement and impression time, signed so it can't be forged or replayed endlessly.",
+          "Click event: `{clickId, impressionId, adId, campaignId, userId/deviceId, ip, userAgent, eventTime, receivedTime}`. **clickId** is generated once at the edge (or derived from the impression) and survives every retry.",
+          "Aggregate row: `(adId, minute) → clicks, uniqueUsers, spend` in an OLAP store (Pinot, Druid, ClickHouse), plus hourly/daily rollups.",
+          "`GET /ads/{id}/metrics?from&to&granularity=minute` reads the rows; anything that bills reads only reconciled rows.",
+        ],
+      },
+      {
+        h: "The click path: log, then redirect",
+        items: [
+          "The ad link points at **our** click service, not the advertiser. It validates the impression token, writes the event to Kafka, and only then redirects. If we didn't record it, the click didn't happen for billing.",
+          "Client-side beacons (JavaScript firing after the click) lose clicks: the tab navigates away first, ad blockers drop them, mobile networks fail. That's silent under-billing that no downstream job can fix.",
+          "Keep the redirect fast: produce to Kafka asynchronously with a small local buffer and `acks=all`; if Kafka is briefly unavailable, spill to local disk rather than dropping or blocking the user.",
+          "Retries are normal (browser double-clicks, the service retrying its produce), so the same clickId may arrive more than once. That's handled downstream by dedupe, not by hoping it won't happen.",
+        ],
+      },
+      {
+        h: "Why not count in the database",
+        items: [
+          "`UPDATE ad_stats SET clicks = clicks + 1 WHERE ad = ? AND minute = ?` per click is 50K row updates/s, and a popular ad turns one row into a lock hotspot.",
+          "Retries make increments double count (an increment isn't idempotent), and there's no clean way to replay after a bug: the raw events are gone.",
+          "Instead keep the raw log (Kafka + lake) as the source of truth and **derive** counts from it. Counts can always be recomputed; lost raw events can't.",
+          "The OLAP store receives one row per (ad, minute) from the stream, not one write per click.",
+        ],
+      },
+      {
+        h: "Stream aggregation by event time",
+        items: [
+          "A stream processor (Flink, Kafka Streams) reads Kafka **keyed by adId** and counts clicks in **1-minute tumbling windows**, keeping the counts in local state.",
+          "Assign each click to the minute it **happened** (event time), not the minute it was processed. With processing time, a 1-minute outage puts two minutes of clicks into one window: totals survive, but per-minute numbers (pacing, budgets, charts) are wrong.",
+          "When a window closes, emit `(adId, minute, count)` once; that's a 1,000×+ reduction from the raw click rate.",
+          "Larger windows (hour, day) are rollups computed from the minute rows, in the OLAP store or by a second stream stage.",
+        ],
+      },
+      {
+        h: "Watermarks and late clicks",
+        items: [
+          "Clicks arrive out of order and late: mobile networks add seconds, an offline phone may send its click minutes later. The processor needs a rule for \"this minute is complete\".",
+          "A **watermark** is that rule: \"I've probably seen everything up to time T\", typically `newest event time − bound` (e.g. 30 s). A minute's window fires when the watermark passes its end.",
+          "A small bound (5 s) means fresh dashboards but many clicks arrive after their minute closed; a large bound (2 min) catches nearly all of them but every number is 2 minutes late.",
+          "**Allowed lateness** keeps the window state a while longer (e.g. 5 min): late clicks update the count and the row is re-emitted. Later still, send them to a side output; the batch reconciliation includes them for billing.",
+        ],
+      },
+      {
+        h: "Dedupe by clickId",
+        items: [
+          "Duplicates come from browser retries, the click service retrying a produce, and at-least-once producers. Without dedupe, every duplicate is billed.",
+          "Keep the clickIds seen recently in **keyed state with a TTL** (e.g. 15 min to 1 h, longer than any retry window); drop a click whose id is already there.",
+          "The state must be checkpointed with the counts, or a restart would forget which clicks were already counted.",
+          "Dedupe needs all copies of a click to reach the same task. Keying by adId (or salting by clickId) guarantees that; salting randomly would not.",
+        ],
+      },
+      {
+        h: "Exactly-once: checkpoints and idempotent sinks",
+        items: [
+          "Processors crash and restart. Flink periodically **checkpoints** its state (window counts, seen clickIds) together with the Kafka offsets it had read. On failure it restores the checkpoint and replays Kafka from those offsets.",
+          "So state is exactly-once, but outputs written between the checkpoint and the crash are written **again** after replay. An append-only sink (insert a row, or increment) counts them twice.",
+          "Make the sink **idempotent**: upsert `(adId, minute) = count`, an absolute value, so writing it twice leaves the same row. Or use a **transactional** sink (two-phase commit tied to checkpoints) so outputs become visible only when the checkpoint completes, at the cost of extra latency.",
+          "End-to-end exactly-once = replayable source + checkpointed state + idempotent or transactional sink. Any one missing and you have at-least-once.",
+        ],
+      },
+      {
+        h: "Hot ads and scaling the pipeline",
+        items: [
+          "Kafka partitions and stream tasks scale horizontally; size partitions for the peak (50K/s → e.g. 64 partitions with room to grow).",
+          "A Super Bowl ad can take half of all clicks. Keyed by adId, that's one task doing several times its share: its backlog grows, its watermark stalls, and because a minute closes on the **slowest** input, every ad's numbers are late.",
+          "**Salt** hot keys: route a hot ad's clicks by `adId + (clickId mod N)`, count partial windows in parallel, and sum partials per (ad, minute) in a second stage. Salting by clickId keeps duplicates together for dedupe.",
+          "Monitor consumer lag and watermark delay per task; alert on them, not just on errors. A stalled watermark is the first sign of a hot key.",
+        ],
+      },
+      {
+        h: "Fraud, reconciliation and billing",
+        items: [
+          "Click fraud (bots, click farms, competitors draining a budget) is filtered in two places: a fast **in-stream filter** (rate limits per IP/device, clicks without a valid impression, known bad ranges) and a slower, more accurate **batch fraud model**.",
+          "**Reconciliation**: a nightly (or hourly) batch job recounts every closed minute from the raw lake with exact dedupe, all late clicks and the full fraud model, then rewrites the rows. Billing reads only reconciled numbers; dashboards show stream numbers labelled as provisional.",
+          "Compare stream vs batch per ad and alert on drift. A growing difference is a bug, a new fraud pattern, or data loss upstream.",
+          "Keep the raw log long enough to replay (Kafka days, the lake years) so a logic fix can be backfilled, and audit trails can explain every invoice line.",
+        ],
+      },
     ],
-    questions: ["How do you avoid double-billing when the stream processor restarts?", "Handle clicks that arrive 2 hours late from offline phones."],
+    code: {
+      lang: "java",
+      src: `// Flink job: clicks -> dedupe -> fraud filter -> 1-minute event-time windows per ad -> idempotent upsert
+DataStream<Click> clicks = env
+    .fromSource(kafkaSource("clicks"),
+        WatermarkStrategy.<Click>forBoundedOutOfOrderness(Duration.ofSeconds(30))   // watermark = newest - 30 s
+            .withTimestampAssigner((c, ts) -> c.eventTime),
+        "clicks");
+
+OutputTag<Click> tooLate = new OutputTag<>("too-late") {};
+
+SingleOutputStreamOperator<AdMinute> counts = clicks
+    .keyBy(c -> c.clickId)
+    .filter(new DedupeByClickId(Duration.ofMinutes(30)))   // keyed ValueState<Boolean> with TTL, checkpointed
+    .filter(c -> !FraudRules.obvious(c))                   // rate per IP/device, valid impression signature
+    .keyBy(c -> c.adId)
+    .window(TumblingEventTimeWindows.of(Time.minutes(1)))
+    .allowedLateness(Time.minutes(5))                      // late clicks re-fire the window with a new count
+    .sideOutputLateData(tooLate)                           // later still: left for the batch recount
+    .aggregate(new CountClicks(), new ToAdMinute());       // (adId, windowStart, count)
+
+// Idempotent sink: absolute values keyed by (ad, minute), so replays after a crash rewrite the same row
+counts.addSink(JdbcSink.sink(
+    "INSERT INTO ad_minute (ad_id, minute, clicks) VALUES (?, ?, ?) " +
+    "ON CONFLICT (ad_id, minute) DO UPDATE SET clicks = EXCLUDED.clicks",
+    (ps, r) -> { ps.setLong(1, r.adId); ps.setTimestamp(2, r.minute); ps.setLong(3, r.count); },
+    JdbcExecutionOptions.builder().withBatchSize(500).build(), connection()));
+
+env.enableCheckpointing(30_000, CheckpointingMode.EXACTLY_ONCE);   // state + Kafka offsets together`,
+    },
+    tradeoffs: [
+      ["Log server-side, then redirect", "Anything billed", "A hop on the click path; must be fast and highly available"],
+      ["Browser beacon", "Non-critical analytics", "Loses clicks silently"],
+      ["Event-time windows", "Billing, pacing, per-minute charts", "Needs watermarks and late-data handling"],
+      ["Processing-time windows", "Rough operational metrics", "Outages and lag shift clicks between windows"],
+      ["Small watermark bound", "Fresh dashboards", "More late clicks need updates or are dropped"],
+      ["Large watermark bound", "Fewer corrections", "Every number arrives later"],
+      ["Idempotent upsert sink", "Exactly-once results with low latency", "Sink must support keyed overwrite"],
+      ["Transactional (2PC) sink", "Sinks that only append", "Output visible only after each checkpoint"],
+      ["Salting hot ads", "Skewed traffic", "Second aggregation stage; dedupe must still co-locate copies"],
+      ["Batch reconciliation", "Invoices and audits", "Second pipeline; numbers final only after it runs"],
+    ],
+    questions: [
+      "Design a system that counts ad clicks per minute for dashboards and billing at 50K clicks/s.",
+      "Why log the click on a redirect server instead of a JavaScript beacon?",
+      "Why not increment a counter in the database for each click?",
+      "Event time vs processing time: what goes wrong with processing time after a 1-minute outage?",
+      "What is a watermark, and how do you choose its bound? What happens to clicks that arrive after it?",
+      "How do you prevent a retried click from being billed twice?",
+      "The stream processor crashes and replays from its last checkpoint. How do you avoid double counting in the output?",
+      "One ad gets half of all clicks during a live event. What breaks and how do you fix it?",
+      "How do you handle click fraud, and why isn't the real-time number used for invoices?",
+      "Stream and batch numbers disagree by 3% for one advertiser. How do you investigate?",
+    ],
+    staff: [
+      "Keeps the raw click log as the source of truth and treats every count as derived and recomputable.",
+      "Chooses event time with explicit watermark and allowed-lateness values, and explains the freshness vs completeness trade-off.",
+      "Explains end-to-end exactly-once as replayable source + checkpointed state + idempotent or transactional sink, and what breaks without each.",
+      "Spots hot-key skew stalling the global watermark, and salts with a merge stage that keeps dedupe correct.",
+      "Separates provisional stream numbers from reconciled billing numbers, with drift monitoring and backfills.",
+    ],
   },
   {
     slug: "live-comments",

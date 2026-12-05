@@ -190,32 +190,6 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
             </div>
           )}
 
-          <div className="stepper">
-            <div className="stepper-head">
-              <span className="eyebrow">In this lesson</span>
-              <span className="small muted">
-                Step {i + 1} of {steps.length}
-              </span>
-            </div>
-            <div className="stepper-row">
-              <button className="round" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous step">
-                ‹
-              </button>
-              <ol className="stepper-dots">
-                {steps.map((s, k) => (
-                  <li key={k} className={k === i ? "is-active" : k < i ? "is-past" : ""}>
-                    <button onClick={() => go(k)} title={s.label}>
-                      <span className="dot">{k + 1}</span>
-                      <span className="dot-label">{s.label}</span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-              <button className="round" onClick={() => go(i + 1)} disabled={isLast} aria-label="Next step">
-                ›
-              </button>
-            </div>
-          </div>
         </section>
 
         {/* Explanation side */}
@@ -307,8 +281,13 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
             </div>
           </section>
 
-          <section className="panel">
-            <div className="panel-label">Lesson steps</div>
+          <section className="panel steps-panel">
+            <div className="steps-head">
+              <span className="panel-label">Lesson steps</span>
+              <span className="small muted">
+                {i + 1} / {steps.length}
+              </span>
+            </div>
             <ul className="steps-list">
               {steps.map((s, k) => (
                 <li key={k} className={k === i ? "is-active" : ""}>

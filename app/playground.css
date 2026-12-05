@@ -229,13 +229,16 @@
 .lesson.is-wide .lesson-grid { grid-template-columns: minmax(0, 1fr); }
 .lesson-grid > *, .lesson.is-wide .side > * { min-width: 0; }
 .lesson.is-wide .visual { position: static; }
-.lesson.is-wide .side { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.lesson.is-wide .side { display: grid; grid-template-columns: minmax(230px, 0.55fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+/* step list sits left of the step card and stays in view while reading */
+.lesson.is-wide .steps-panel { order: -1; position: sticky; top: 122px; max-height: calc(100vh - 140px); overflow-y: auto; }
 .vis-expand { margin-left: auto; }
 
 @media (max-width: 1000px) {
   .pg-body { grid-template-columns: 1fr; }
   .pg-side { max-height: none; }
   .lesson.is-wide .side { grid-template-columns: 1fr; }
+  .lesson.is-wide .steps-panel { order: 0; position: static; max-height: none; }
 }
 
 /* migration playground */

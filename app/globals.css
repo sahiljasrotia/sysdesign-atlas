@@ -196,22 +196,8 @@ strong, .strong { font-weight: 650; }
 .stack-block.is-active .stack-num { background: var(--accent); color: #fff; }
 
 .visual-table { margin-top: 0; }
-.stepper { margin-top: auto; border-top: 1px solid var(--border); padding-top: 14px; }
-.stepper-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.stepper-row { display: flex; align-items: center; gap: 10px; }
-.round { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; font-size: 1.1rem; }
-.round:disabled { opacity: 0.4; cursor: not-allowed; }
-.stepper-dots { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; flex: 1; overflow-x: auto; scrollbar-width: thin; }
-.stepper-dots li { flex: 1 0 92px; position: relative; }
-.stepper-dots li::before { content: ""; position: absolute; top: 14px; left: -50%; right: 50%; height: 2px; background: var(--border); z-index: 0; }
-.stepper-dots li:first-child::before { display: none; }
-.stepper-dots li.is-past::before, .stepper-dots li.is-active::before { background: var(--accent); }
-.stepper-dots button { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; background: none; border: 0; cursor: pointer; color: var(--muted); padding: 0; }
-.dot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; border: 2px solid var(--border); background: var(--panel); font-size: 0.78rem; font-weight: 700; }
-.is-past .dot { border-color: var(--accent); color: var(--accent); }
-.is-active .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
-.dot-label { font-size: 0.72rem; line-height: 1.25; text-align: center; max-width: 140px; display: block; overflow-wrap: anywhere; }
-.is-active .dot-label { color: var(--text); font-weight: 600; }
+.steps-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.steps-head .panel-label { margin-bottom: 8px; }
 
 .side { display: flex; flex-direction: column; gap: 16px; }
 .step-card h2 { margin: 6px 0 10px; font-size: 1.35rem; }

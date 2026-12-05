@@ -30,6 +30,10 @@ import { FeedPlayground } from "../playground/Feed";
 import { NotifyPlayground } from "../playground/Notify";
 import { TypeaheadPlayground } from "../playground/Typeahead";
 import { CrawlerPlayground } from "../playground/Crawler";
+import { SchedulerPlayground } from "../playground/Scheduler";
+import { DrivePlayground } from "../playground/Drive";
+import { TopKPlayground } from "../playground/TopK";
+import { AdClickPlayground } from "../playground/AdClick";
 import { SqlToMongo } from "./sqlToMongo";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
@@ -88,4 +92,8 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "notify-pg": { label: "Notifications playground", C: NotifyPlayground },
   "typeahead-pg": { label: "Typeahead playground", C: TypeaheadPlayground },
   "crawler-pg": { label: "Crawler playground", C: CrawlerPlayground },
+  "sched-pg": { label: "Scheduler playground", C: SchedulerPlayground },
+  "drive-pg": { label: "File sync playground", C: DrivePlayground },
+  "topk-pg": { label: "Top-K playground", C: TopKPlayground },
+  "adclick-pg": { label: "Click aggregation playground", C: AdClickPlayground },
 };
