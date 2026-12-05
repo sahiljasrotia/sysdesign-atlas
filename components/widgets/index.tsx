@@ -26,6 +26,10 @@ import { ChatPlayground } from "../playground/Chat";
 import { RidePlayground } from "../playground/Ride";
 import { TicketPlayground } from "../playground/Ticket";
 import { PayPlayground } from "../playground/Pay";
+import { FeedPlayground } from "../playground/Feed";
+import { NotifyPlayground } from "../playground/Notify";
+import { TypeaheadPlayground } from "../playground/Typeahead";
+import { CrawlerPlayground } from "../playground/Crawler";
 import { SqlToMongo } from "./sqlToMongo";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
@@ -80,4 +84,8 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "ride-pg": { label: "Dispatch playground", C: RidePlayground },
   "ticket-pg": { label: "Seat contention playground", C: TicketPlayground },
   "pay-pg": { label: "Payments playground", C: PayPlayground },
+  "feed-pg": { label: "Feed playground", C: FeedPlayground },
+  "notify-pg": { label: "Notifications playground", C: NotifyPlayground },
+  "typeahead-pg": { label: "Typeahead playground", C: TypeaheadPlayground },
+  "crawler-pg": { label: "Crawler playground", C: CrawlerPlayground },
 };

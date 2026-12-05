@@ -204,36 +204,188 @@ async function createLink(longUrl: string, ownerId: string) {
   },
   {
     slug: "news-feed",
-    title: "Social News Feed",
+    title: "Social News Feed (fan-out, celebrities, ranking)",
     level: "Advanced",
-    minutes: 20,
-    summary: "Fan-out on write vs read, hybrid for celebrities, ranking, pagination, and feed storage.",
-    tags: ["fan-out", "ranking", "timeline"],
-    diagram: `Post ──► Post Service ──► Posts DB
-               │
-               └──► Fan-out workers (Kafka) ──► Feed cache per user (Redis sorted set, top ~800 ids)
-Read: Feed Service ─► merge(user feed cache, pull celebrity posts) ─► Ranker (ML) ─► hydrate posts/users`,
+    minutes: 35,
+    summary: "How a post reaches millions of feeds: fan-out on write step by step, fan-out on read and its tail latency, the hybrid rule for celebrities and inactive users, what the feed cache stores, cursor pagination, the ranking funnel, and what breaks when workers crash, cache shards die or one key gets hot.",
+    tags: ["fan-out", "ranking", "timeline", "redis", "pagination"],
+    diagram: `Author ─► Post service ─► Posts DB (post_id is time-sortable) + author timeline user_posts:{author}
+                     └─► Kafka "post.created" ─► Fan-out workers ─► Graph: followers of author (pages of 1,000)
+                                                         └─► ZADD feed:{follower} <time> <post_id>, trim to 800
+                                                             (skip celebrities > 100K followers, skip inactive users)
+Reader ─► Feed service ─► ZREVRANGE feed:{me} (pushed ids) + pull user_posts:{celeb} for celebs I follow
+                       ─► merge → Ranker (light → heavy → rules) → hydrate posts/users (multi-get) → page + cursor`,
     sections: [
       {
-        h: "Core trade-off",
+        h: "Requirements & numbers",
         items: [
-          "**Push (fan-out on write)** — precompute timelines; fast reads; expensive for users with millions of followers.",
-          "**Pull (fan-out on read)** — compute at read; cheap writes, slow reads.",
-          "**Hybrid** — push for normal users, pull for celebrities (> ~10K followers) and merge at read time.",
-          "Skip fan-out to inactive users; rebuild their feed lazily on login.",
+          "Functional: post (text, photos, links), follow and unfollow, open the home feed and scroll it, see new posts from people you follow within seconds.",
+          "Non-functional: first page in **< 200 ms p99**, feed always available (a slightly stale feed is fine, an error page is not), new posts visible to followers in **seconds**, never show deleted or blocked content.",
+          "Numbers: 500M daily users × ~10 feed opens ≈ 5B reads/day ≈ **60K reads/s**, peak ~150K/s. 100M posts/day ≈ **1,200 posts/s**.",
+          "The multiplier that drives the design: an average user has ~200 followers, so pushing every post to every follower is 100M × 200 = **20B feed inserts/day ≈ 230K writes/s**. A single celebrity with 50M followers turns one post into 50M writes.",
+          "Reads outnumber posts 50:1, so it pays to do work at write time, but only up to the point where one write explodes.",
         ],
       },
       {
-        h: "Ranking & serving",
+        h: "Data model and API",
         items: [
-          "Candidate generation (following, groups, recommendations) → lightweight scorer → heavy ranker → re-ranking for diversity/integrity.",
-          "Cursor pagination using (score, postId); dedupe seen items.",
-          "Hydration from post/user caches with batch multi-get.",
+          "**posts**: post_id (Snowflake-style: time + machine + sequence, so ids sort by time), author_id, body, media keys, visibility, created_at, deleted flag. Sharded by post_id; cached in a post cache.",
+          "**follows**: two tables, `followers(user → follower_id)` and `following(user → followee_id)`, each sharded by the first column, so \"who follows X\" and \"who does X follow\" are both single-shard scans.",
+          "**user_posts:{author}**: a short sorted set of the author's latest post ids (the author timeline). Pull reads use it.",
+          "**feed:{user}**: a Redis sorted set of post ids scored by time (or a rank score), capped at ~800 entries. Ids only, never post bodies.",
+          "API: `POST /posts` → 201 with post_id. `GET /feed?limit=20&cursor=…` → `{ items: [post, author, counts], next_cursor }`. The cursor is opaque to the client.",
+        ],
+      },
+      {
+        h: "Fan-out on write (push), step by step",
+        items: [
+          "1. Post service writes the post row and appends the id to `user_posts:{author}`, then publishes `post.created {post_id, author_id, ts}` to Kafka (via an outbox so the event isn't lost if the service crashes after the commit).",
+          "2. A fan-out worker consumes the event and pages through the author's followers 1,000 at a time.",
+          "3. For each page it groups followers by Redis shard and sends one pipeline per shard: `ZADD feed:{f} ts post_id` then `ZREMRANGEBYRANK feed:{f} 0 -801` to keep only the newest 800.",
+          "4. It commits the Kafka offset only after every page is written. A crash replays the event; because ZADD of the same member is a no-op, replays are harmless.",
+          "Reading is then trivial: `ZREVRANGE feed:{me} 0 19` (one round trip), then hydrate. That's why push gives the fastest reads.",
+          "Cost: writes = followers per post, done whether or not those followers ever open the app.",
+        ],
+      },
+      {
+        h: "Fan-out on read (pull) and its tail latency",
+        items: [
+          "At read time: load `following(me)` (say 300 accounts), fetch the latest ids from each `user_posts:{a}` in parallel, k-way merge by time, take the top 20.",
+          "Writes are cheap (one append per post) and feeds are always fresh, but every read does ~300 lookups: 60K reads/s × 300 = **18M lookups/s** against the timeline store.",
+          "Scatter-gather latency is the **slowest** of the 300 calls. If each call is slow 0.5% of the time, a 300-way read hits at least one slow call 1 − 0.995³⁰⁰ ≈ **78%** of the time, so the median read is as slow as the 99.5th percentile of one call.",
+          "Mitigations exist (hedged requests, per-call timeouts that drop stragglers), but they only soften the cost. Pull alone is too slow for a large social graph.",
+        ],
+      },
+      {
+        h: "Hybrid: celebrities and inactive users",
+        items: [
+          "Rule: **push for normal authors, pull for celebrities**. An author above a threshold (e.g. 100K followers, or by measured fan-out cost) is marked celebrity; their posts go only to `user_posts:{celeb}`.",
+          "Read = `ZREVRANGE feed:{me}` + pull from the few celebrities I follow (usually under 20) + merge. The scatter is ~20 calls, not 300.",
+          "Why it matters: with pure push, one 50M-follower post puts 50M writes in front of everyone else's posts in the fan-out queue. Normal posts wait minutes; the hybrid removes that spike entirely.",
+          "**Inactive users**: skip fan-out to anyone not active in ~30 days (often half the follower list). When they come back, build their feed once by pull, store it, and resume pushing.",
+          "Edge cases: a user crossing the threshold (switch modes going forward; old pushed entries just age out), and celebrities who follow each other (still a small pull set).",
+        ],
+      },
+      {
+        h: "The feed cache: what it stores and why",
+        items: [
+          "Store **ids and scores only**: ~16 bytes per entry × 800 entries ≈ 13 KB per user. For 300M active users that's ~4 TB of RAM across a Redis cluster: large but normal. Store full posts and it's 50× more.",
+          "Ids only also means edits are free and deletes are cheap: you don't rewrite 50M feeds when a post is edited or deleted. Hydration reads the post and drops anything deleted, blocked or no longer visible to this viewer.",
+          "Hydration is a batched multi-get: 20 posts + 20 authors + counters from their caches in one or two round trips.",
+          "Keep feeds only for active users (TTL of a few weeks). A missing feed is rebuilt by pull, so the cache is a **performance layer**, not the source of truth. Posts DB + follow graph are.",
+          "Unfollow: filter at read time (is the author still in my following set?) and let old entries age out. New follow: backfill the followee's last few posts into my feed.",
+        ],
+      },
+      {
+        h: "Pagination with cursors",
+        items: [
+          "Offset pagination (`page 2 = items 20–39`) breaks on a live feed: if 3 new posts arrive between page 1 and page 2, everything shifts down by 3 and the user sees the last 3 posts of page 1 again.",
+          "Use a **cursor**: the (score, post_id) of the last item returned. Page 2 is `ZREVRANGEBYSCORE feed:{me} (score -inf LIMIT 20`, so new posts at the top can't shift it; post_id breaks score ties.",
+          "New posts that arrived meanwhile are shown with a \"N new posts\" pill at the top, fetched with the opposite cursor (everything newer than my first item).",
+          "Ranked feeds aren't sorted by time, so the cursor can't be a timestamp. Store the ranked list for the session (`session:{id} → 200 ranked ids`, TTL ~30 min) and page through that snapshot; re-rank only on pull-to-refresh.",
+        ],
+      },
+      {
+        h: "Ranking: the funnel",
+        items: [
+          "**Candidates** (~500–1,500): pushed ids, pulled celebrity posts, groups, plus recommended posts from accounts you don't follow.",
+          "**Light ranker** (cheap model or heuristics) prunes to ~200. **Heavy ranker** scores each candidate: predicted probability of like, comment, share, long dwell, hide or report. Final score = weighted sum chosen by product goals.",
+          "**Rules pass**: no more than 2 posts in a row from one author, freshness boosts, integrity demotions, ad slots every N items.",
+          "Features come from a feature store (author affinity, post age, engagement so far), precomputed so scoring 200 items takes tens of milliseconds.",
+          "Set a **deadline**: if the ranker hasn't answered in ~100 ms, serve the candidates in chronological order. A plain feed beats a spinner.",
+        ],
+      },
+      {
+        h: "Failures and their fixes",
+        items: [
+          "**Fan-out worker crashes mid-follower-list**: the event is replayed; ZADD is idempotent, so followers who already got the post aren't given it twice. A list (`LPUSH`) would duplicate it.",
+          "**Fan-out lag**: alert on Kafka consumer lag; partition the topic by author so one author's posts stay ordered; give huge jobs their own lane so they can't block small ones.",
+          "**Redis shard lost**: those users' feeds are empty. Detect the miss and rebuild by pull (slower first read, then cached) instead of showing an empty feed. Don't rebuild every user at once from the DB.",
+          "**Hot key**: a celebrity posts and millions of readers fetch `user_posts:{celeb}` at the same moment, all on one shard. Replicate hot keys, cache them in each feed server's memory for a second or two, and coalesce identical concurrent requests into one.",
+          "**Ranker slow or down**: the deadline fallback above.",
+        ],
+      },
+      {
+        h: "Scaling and multi-region",
+        items: [
+          "Fan-out workers scale horizontally with Kafka partitions; 230K writes/s average is ~25 Redis shards' worth of pipelined writes, with headroom for 3× peaks.",
+          "Multi-region: each region keeps its own feed caches. Replicate posts and `post.created` events to every region and run fan-out locally, so a reader's feed is assembled where they are.",
+          "Count likes and views asynchronously (Kafka → counters) and read them at hydration; never block the feed on counters.",
+          "Separate feed infrastructure (storage, fan-out, serving) from the ranking platform so ML teams can ship models without touching the write path.",
         ],
       },
     ],
-    questions: ["A celebrity with 100M followers posts — what happens?", "How do you insert ads into the feed?"],
-    staff: ["Separates feed infra (retrieval/storage) from ranking platform so ML teams can iterate independently."],
+    code: {
+      lang: "ts",
+      src: `// Fan-out worker: push a post id into followers' feeds (idempotent, resumable)
+const CELEB_FOLLOWERS = 100_000;
+const FEED_LEN = 800;
+
+async function onPostCreated(ev: { postId: string; authorId: string; ts: number }) {
+  const author = await users.get(ev.authorId);
+  if (author.followerCount > CELEB_FOLLOWERS) return; // celebrities are pulled at read time
+
+  let cursor: string | null = null;
+  do {
+    const page = await graph.followers(ev.authorId, { after: cursor, limit: 1000 });
+    const active = page.ids.filter((id) => activity.lastSeenDays(id) <= 30); // skip inactive users
+    for (const [shard, ids] of groupByShard(active)) {
+      const p = redis.shard(shard).pipeline();
+      for (const f of ids) {
+        p.zadd(\`feed:\${f}\`, ev.ts, ev.postId);          // same member twice = no-op
+        p.zremrangebyrank(\`feed:\${f}\`, 0, -(FEED_LEN + 1)); // keep the newest 800
+      }
+      await p.exec();
+    }
+    cursor = page.next;
+  } while (cursor);
+  // Kafka offset is committed by the consumer only after this returns
+}
+
+// Read path: pushed ids + pulled celebrity posts, ranked with a deadline, paged by cursor
+async function getFeed(me: string, cursor?: { score: number; id: string }) {
+  let ids = await redis.zrevrangebyscore(\`feed:\${me}\`, cursor ? \`(\${cursor.score}\` : "+inf", "-inf", 0, 200);
+  if (ids.length === 0 && !cursor) ids = await rebuildByPull(me); // cold or lost cache
+
+  const celebs = await graph.followingCelebrities(me);           // usually < 20
+  const pulled = await Promise.all(celebs.map((c) => timelines.latest(c, 20, cursor)));
+  const candidates = mergeByTime(ids, ...pulled);
+
+  const ranked = await withDeadline(ranker.rank(me, candidates), 100).catch(() => candidates);
+  const posts = (await postCache.multiGet(ranked.slice(0, 20))).filter((p) => p && canSee(me, p));
+  const last = posts[posts.length - 1];
+  return { items: posts, next_cursor: last && encode({ score: last.ts, id: last.id }) };
+}`,
+    },
+    tradeoffs: [
+      ["Push (fan-out on write)", "Most authors; read-heavy feeds", "Write amplification = followers; wasted on inactive users; one celebrity post blocks the queue"],
+      ["Pull (fan-out on read)", "Celebrities; tiny products; always-fresh feeds", "~N lookups per read; tail latency = slowest of N"],
+      ["Hybrid (push + pull celebrities)", "Large social networks", "Two code paths, a threshold to tune, merge at read time"],
+      ["Skip inactive followers", "Follower lists with many dormant accounts", "First read after returning is a pull rebuild"],
+      ["Ids-only feed cache", "Always", "Hydration round trip on every read"],
+      ["Cursor pagination", "Any live, growing list", "Opaque cursors; ranked feeds need a per-session snapshot"],
+      ["Ranker with a deadline + chronological fallback", "Any ML-ranked feed", "Occasionally less relevant pages"],
+      ["Local cache + request coalescing for hot keys", "Celebrity timelines, viral posts", "A second or two of staleness"],
+    ],
+    questions: [
+      "A celebrity with 100M followers posts. Walk through what happens with pure push, and how the hybrid changes it.",
+      "Why does a pull-based feed have bad p99 latency even when every individual lookup is fast?",
+      "How do you choose the celebrity threshold, and what happens when an author crosses it?",
+      "What exactly is stored in the feed cache, and how do you handle a post being deleted after it was fanned out to 5M feeds?",
+      "A fan-out worker crashes halfway through a follower list. What happens when the event is replayed?",
+      "Why do offset-based pages show duplicates on a feed, and how does a cursor fix it? What changes for a ranked feed?",
+      "A Redis shard holding 10M users' feeds is lost. What do those users see, and how do you recover?",
+      "How do you stop a viral celebrity post from melting the shard that holds their timeline?",
+      "Describe the ranking funnel and what you do when the ranker is slow.",
+      "How do you add ads and recommended posts from accounts the user doesn't follow?",
+    ],
+    staff: [
+      "Derives the write amplification (posts × followers) and the scatter cost (reads × followees) from the numbers, and uses them to justify the hybrid and the threshold.",
+      "Treats the feed cache as a rebuildable performance layer of ids, with deletes, privacy and blocks enforced at hydration time.",
+      "Explains tail latency of scatter-gather quantitatively and limits fan-in on the read path.",
+      "Designs for idempotent, resumable fan-out, separate lanes for huge jobs, hot-key protection and pull fallback when caches are lost.",
+      "Separates retrieval, ranking and serving so each can evolve and degrade independently (ranker deadline, chronological fallback).",
+    ],
   },
   {
     slug: "chat-system",
@@ -620,25 +772,173 @@ Metadata DB + Search index; view events ─► Kafka ─► aggregation`,
   },
   {
     slug: "notification-system",
-    title: "Notification System",
-    level: "Core",
-    minutes: 14,
-    summary: "Multi-channel (push, email, SMS, in-app), templating, user preferences, priority queues, dedupe and retries.",
-    tags: ["async", "queue", "fan-out"],
+    title: "Notification System (push, email, SMS at scale)",
+    level: "Advanced",
+    minutes: 35,
+    summary: "How a notification gets from an internal service to a phone exactly once and on time: the pipeline step by step, priority lanes so OTPs never wait behind campaigns, provider rate limits and retries with backoff, failover with circuit breakers, idempotency, preferences and quiet hours, collapsing noisy events, campaign fan-out with a kill switch, and delivery tracking.",
+    tags: ["async", "queue", "fan-out", "rate-limit", "idempotency"],
+    diagram: `Services ─► Notification API (validate, Idempotency-Key, persist) ─► Kafka "notify.requested"
+          ─► Router: prefs + opt-outs, quiet hours (user's timezone), frequency caps, collapse window, render template
+          ─► lanes: [transactional: OTP, receipts]  [social]  [bulk: campaigns]   (separate queues + worker pools)
+          ─► channel workers ─► token bucket per provider ─► APNs / FCM · email (SES) · SMS A ─(circuit breaker)─► SMS B
+          ◄── receipts / bounces / invalid tokens ─► status store + suppression lists + analytics
+Campaigns: segment ─► expansion jobs (10K users per chunk, by timezone) ─► bulk lane; kill switch checked before every send`,
     sections: [
       {
-        h: "Design",
+        h: "Requirements & numbers",
         items: [
-          "API → validation + preference check (opt-outs, quiet hours) → per-channel queues → channel workers → providers (APNs, FCM, SES, Twilio).",
-          "**Priority lanes**: OTPs/transactional never wait behind marketing campaigns.",
-          "Idempotency key per notification; dedupe window in Redis.",
-          "Retries with backoff; provider failover; DLQ.",
-          "Campaign fan-out to 100M users: batch, throttle per provider rate limits, schedule by timezone.",
-          "Tracking: delivered/opened/clicked events back into analytics.",
+          "Functional: send push, email, SMS and in-app messages on behalf of internal services; three kinds of traffic: **transactional** (OTP codes, password resets, receipts), **social** (likes, comments, mentions) and **marketing** campaigns.",
+          "Non-functional: OTP delivered in **< 5 s p99** even during a campaign; never send the same notification twice; respect opt-outs, quiet hours and legal rules (unsubscribe, consent); survive a provider outage.",
+          "Numbers: 1B notifications/day ≈ **12K/s** average; one campaign can add 100M messages in an hour (~28K/s on top). OTPs are a small share by volume but the most urgent.",
+          "External limits drive the design: every provider caps throughput (SMS is bought per sender number, push and email have account limits), and every provider sometimes times out, throttles or goes down.",
+        ],
+      },
+      {
+        h: "API and data model",
+        items: [
+          "`POST /notifications { idempotency_key, user_id | segment_id, template_id, params, category, priority }` → 202 with notification_id. The API never calls a provider itself.",
+          "**notifications**: id, user, category, template + version, status per channel (`queued → sending → sent → delivered | failed | suppressed`), attempt count, provider message id.",
+          "**preferences**: per user and category, which channels are allowed; quiet hours and timezone; locale; marketing consent. **devices**: user → push tokens (platform, app version, last seen).",
+          "**templates**: versioned per locale and channel (push title/body, email HTML, 160-char SMS), rendered by the router so workers just send bytes.",
+        ],
+      },
+      {
+        h: "The pipeline, step by step",
+        items: [
+          "1. **API**: validate, look up the idempotency key (seen → return the original id), persist the request, publish to Kafka. Return 202 immediately.",
+          "2. **Router** (per user): load preferences; drop channels the user opted out of; if it's quiet hours in the user's timezone and the message isn't urgent, hold it until morning; apply frequency caps; collapse with pending similar events; render the template for each remaining channel.",
+          "3. **Lanes**: put each (notification, channel) on the queue for its priority and channel, e.g. `sms.transactional`, `push.social`, `push.bulk`.",
+          "4. **Channel worker**: mark the row `sending` with a conditional update (only one worker wins), take a token from the provider's rate limiter, call the provider with our notification id as its idempotency key where supported, then mark `sent` with the provider's message id.",
+          "5. **Feedback**: provider receipts, bounces and \"invalid token\" responses update the status, remove dead tokens, add hard-bounced addresses to suppression lists and feed analytics.",
+        ],
+      },
+      {
+        h: "Priority lanes: OTPs never wait",
+        items: [
+          "With one shared queue, a 2M-message SMS promo enqueued at 10:00 puts every OTP requested at 10:01 behind it. At 1,000 SMS/s that's half an hour; users can't log in.",
+          "Give each priority its own queue **and** its own worker pool per channel, so a backlog in one lane can't block another.",
+          "Lanes alone aren't enough when lanes share a provider's rate limit: reserve part of each provider's budget for transactional traffic (e.g. 30% of SMS throughput), and let bulk use only what's left.",
+          "Monitor the **age of the oldest message** per lane, not just queue length: 50K queued social pushes is fine; one OTP waiting 10 s is an incident.",
+        ],
+      },
+      {
+        h: "Rate limits, retries and backoff",
+        items: [
+          "Each provider gets a **token bucket** on our side sized to its limit. Workers wait for a token instead of sending and hoping; this keeps 429s rare.",
+          "Classify errors: **transient** (timeout, 5xx, 429) → retry; **permanent** (invalid number, unregistered token, hard bounce) → never retry; fix the data instead.",
+          "Retry with **exponential backoff and jitter** (1 s, 2 s, 4 s … ± random) and a cap on attempts; then dead-letter queue + alert. Immediate retries against a throttling provider triple the load and turn a slowdown into an outage.",
+          "Respect `Retry-After` when the provider sends it.",
+        ],
+      },
+      {
+        h: "Provider failover and circuit breakers",
+        items: [
+          "Keep a second provider for critical channels (SMS especially). A **circuit breaker** per provider counts consecutive failures; after a threshold it **opens** and traffic goes to the secondary at once instead of each message timing out first.",
+          "After a cool-down the breaker goes **half-open**: a few probe messages go to the primary; success closes the breaker, failure re-opens it.",
+          "Failover is per channel and per region; the secondary needs enough capacity (and pre-registered sender ids) to carry the full transactional load.",
+          "Don't resend to the secondary a message whose primary call timed out with an unknown result unless the content is safe to receive twice (an OTP resend is acceptable; a \"you've been charged\" email twice is not).",
+        ],
+      },
+      {
+        h: "Exactly-once (as close as you can get)",
+        items: [
+          "Duplicates come from three places: the **caller retries** the API after a timeout, Kafka **redelivers** after a consumer crash, and a worker crashes **after** the provider accepted but **before** marking sent.",
+          "Caller retries → Idempotency-Key on the API (key → notification id, kept 24 h).",
+          "Redelivery → workers move `queued → sending` with a conditional update; the second consumer finds the row already taken and skips.",
+          "Crash after send → pass the notification id as the provider's idempotency key where supported (many email APIs, some SMS APIs). Where it isn't, accept a small at-least-once window and keep it short.",
+        ],
+      },
+      {
+        h: "Preferences, quiet hours and noise control",
+        items: [
+          "Check opt-outs and consent at send time in the router, not when the campaign was created: a user who unsubscribed at 09:59 must not get the 10:00 blast.",
+          "Quiet hours use the **user's** timezone: hold non-urgent messages until morning; transactional ones (OTP, security alerts) bypass.",
+          "**Collapse** bursts: 300 likes on a viral post become one push now (\"Ben liked your post\") and one summary after a short window (\"Ben and 299 others…\"). Key the window by (user, post, event type).",
+          "**Frequency caps** per category (e.g. max 3 marketing pushes a day) and an in-app inbox as the durable record, so a skipped push isn't lost information.",
+        ],
+      },
+      {
+        h: "Campaigns: fan-out, pacing and the kill switch",
+        items: [
+          "A campaign targets a segment (\"users in DE who bought in the last 90 days\"). An expansion job pages through the segment in chunks of ~10K users and enqueues each chunk on the bulk lane, scheduled for 10:00 in each user's timezone.",
+          "Pace the bulk lane to the provider budget left after reserved transactional capacity; 100M pushes over an hour is ~28K/s, which is a deliberate rate, not \"as fast as possible\".",
+          "**Kill switch**: workers check the campaign's status before each send (cached for a second). A wrong link discovered after 2M sends stops within seconds instead of after all 100M.",
+          "Dedupe across a user's devices for push, and suppress email to addresses that hard-bounced or complained.",
+        ],
+      },
+      {
+        h: "Delivery tracking and operations",
+        items: [
+          "Every state change is an event on Kafka: requested, suppressed (and why), sent, delivered, opened, clicked, bounced, failed. Analytics and support tools read from there.",
+          "**Token hygiene**: APNs/FCM report unregistered tokens; delete them immediately. Otherwise every campaign wastes calls on uninstalled apps, and providers may throttle senders with high invalid rates.",
+          "Dashboards per lane and provider: oldest message age, send rate vs limit, error rate by class, breaker state, OTP end-to-end latency. Page on OTP latency and breaker opens.",
+          "Workers are stateless; scale them per lane. Partition Kafka by user so one user's notifications stay in order.",
         ],
       },
     ],
-    questions: ["How do you guarantee OTP delivery latency under a marketing blast?"],
+    code: {
+      lang: "ts",
+      src: `// Channel worker: claim, rate-limit, send with idempotency, classify errors, back off
+const MAX_TRIES = 5;
+
+async function handle(msg: { id: string; channel: "sms" | "push" | "email"; campaignId?: string; tries: number }) {
+  if (msg.campaignId && (await campaigns.statusCached(msg.campaignId)) === "cancelled") {
+    return db.update("deliveries", { id: msg.id }, { status: "suppressed", reason: "campaign_cancelled" });
+  }
+  // claim: only one worker moves queued -> sending (protects against redelivery)
+  const claimed = await db.exec(
+    "UPDATE deliveries SET status='sending', tries=tries+1 WHERE id=? AND status IN ('queued','retry')", [msg.id]);
+  if (claimed.rows === 0) return;
+
+  const provider = breakers.pick(msg.channel);          // primary unless its circuit is open
+  await limiter.take(provider.name);                    // token bucket sized to the provider's limit
+  try {
+    const res = await provider.send(render(msg), { idempotencyKey: msg.id });
+    breakers.success(provider.name);
+    await db.update("deliveries", { id: msg.id }, { status: "sent", providerId: res.id });
+  } catch (e: any) {
+    breakers.failure(provider.name);
+    if (isPermanent(e)) {                               // invalid token / number, hard bounce
+      if (e.code === "Unregistered") await devices.deleteToken(e.token);
+      return db.update("deliveries", { id: msg.id }, { status: "failed", reason: e.code });
+    }
+    if (msg.tries + 1 >= MAX_TRIES) return deadLetter(msg, e);
+    const base = Math.min(60_000, 1000 * 2 ** msg.tries);
+    const delay = e.retryAfterMs ?? base / 2 + Math.random() * base / 2; // backoff + jitter
+    await db.update("deliveries", { id: msg.id }, { status: "retry" });
+    await queues.publishDelayed(lane(msg), msg, delay);
+  }
+}`,
+    },
+    tradeoffs: [
+      ["Separate lanes + worker pools per priority", "Any mix of OTPs and bulk traffic", "More queues and pools to run and size"],
+      ["Reserved provider capacity for transactional", "Lanes share a provider limit", "Bulk sends slower even when transactional is idle"],
+      ["Client-side token bucket", "Every provider with a rate limit", "Must know (and update) each provider's limit"],
+      ["Exponential backoff + jitter", "Transient errors, throttling", "Slower recovery of individual messages"],
+      ["Secondary provider + circuit breaker", "SMS and other critical channels", "Second contract, sender registration, cost; possible duplicates on unknown results"],
+      ["Idempotency key + conditional claim", "Every send path", "Key storage, an extra write per send"],
+      ["Collapse windows / digests", "Social events, bursts", "First notification immediate, the rest delayed by the window"],
+      ["Quiet hours by user timezone", "Non-urgent messages", "Held queue; campaign takes longer to complete"],
+    ],
+    questions: [
+      "A marketing campaign of 2M SMS starts and OTP logins start failing. Why, and how do you redesign?",
+      "Walk through what happens from `POST /notifications` to the phone buzzing.",
+      "The SMS provider starts returning 503s. What do your workers do, and how does failover work?",
+      "Why are immediate retries dangerous when a provider is throttling you?",
+      "Where can duplicate notifications come from, and how do you prevent each kind?",
+      "A user unsubscribed one minute before a campaign started. How do you make sure they don't get it?",
+      "A post goes viral and gets 10K likes in a minute. What does the author's phone see?",
+      "A campaign went out with a broken link. How quickly can you stop it, and how?",
+      "How do you handle device tokens of users who uninstalled the app?",
+      "What do you monitor, and what pages someone at 3 a.m.?",
+    ],
+    staff: [
+      "Isolates traffic by priority end to end (queues, worker pools and reserved provider capacity) and monitors oldest-message age per lane.",
+      "Classifies errors as transient or permanent, retries with backoff, jitter and caps, and uses circuit breakers for provider failover.",
+      "Names every source of duplicates (caller retry, redelivery, crash after send) and the specific defence for each.",
+      "Enforces preferences, consent, quiet hours and frequency caps at send time, and collapses bursts.",
+      "Runs campaigns as paced, timezone-aware, cancellable jobs and keeps token and address hygiene to protect sender reputation.",
+    ],
   },
   {
     slug: "payment-system",
@@ -832,44 +1132,361 @@ async function capture(p: Payment, chargeId: string) {
   {
     slug: "typeahead",
     title: "Search Autocomplete / Typeahead",
-    level: "Core",
-    minutes: 12,
-    summary: "Trie with top-K precomputation, offline aggregation, low-latency serving and personalization.",
-    tags: ["trie", "search", "low-latency"],
+    level: "Advanced",
+    minutes: 35,
+    summary: "How suggestions appear within one keystroke: a trie that stores the top K completions at every node, the offline pipeline that builds it from query logs, sharding by measured traffic, debouncing and caching that cut requests by two thirds, a streaming path for breaking trends with decay, ranking, and the filters and rollbacks that keep bad suggestions out.",
+    tags: ["trie", "search", "low-latency", "streaming", "caching"],
+    diagram: `Browser: debounce 150 ms, cancel stale requests, cache short prefixes ─► CDN (prefixes of 1–2 chars, TTL minutes)
+   ─► Suggest service (in memory) ─► trie shard for this prefix: walk prefix → read precomputed top-K
+                                  └► merge trending top-K (Redis, updated every minute) ─► filter blocklist ─► re-rank ─► top 5
+Offline (daily): query logs ─► Spark: normalise, count distinct users, decay by age, drop PII/blocked ─► top-K per prefix ─► trie snapshot v42
+                 ─► canary 5% of servers ─► health checks ─► whole fleet (or automatic rollback)
+Streaming: query events ─► Kafka ─► Flink: per-query counts in 1-min windows, spike vs baseline, exponential decay ─► trending store`,
     sections: [
       {
-        h: "Design",
+        h: "Requirements & numbers",
         items: [
-          "Offline: aggregate query logs (Spark) weekly/daily → build trie with **top-K suggestions cached at each node**.",
-          "Serve from in-memory trie shards (by prefix) or a KV of prefix → top-K list.",
-          "Real-time trending: streaming counts with decay merged in at serving time.",
-          "Client debouncing (~100 ms), browser caching of prefixes, CDN for short prefixes.",
-          "Filtering: blocklist for unsafe terms; personalization re-ranks with user history.",
+          "Functional: as the user types, show up to 5–10 completions for the current prefix, ranked by how likely they are to be what the user wants; include fresh trends within minutes.",
+          "Non-functional: suggestions must arrive before the next keystroke, so **< 100 ms end to end** and **< 10 ms** on the server; very high availability (an empty box is acceptable, an error is not); no offensive, spammy or private suggestions.",
+          "Numbers: 5B searches/day, ~10 keystrokes each. Sending a request on every keystroke would be 50B/day ≈ **580K requests/s**; with debouncing and caching, about a third of that reaches the servers.",
+          "The data is small: after filtering, ~100M distinct queries worth suggesting. The whole index fits in memory on each server; the challenge is latency and request volume, not storage.",
+        ],
+      },
+      {
+        h: "API and normalisation",
+        items: [
+          "`GET /suggest?q=new%20yo&locale=en-US&limit=5` → `[{ text: \"new york weather\", score: 0.91 }, …]`. Responses are tiny and cacheable by (prefix, locale).",
+          "Normalise before lookup **and** when building: lowercase, Unicode normalisation (NFKC), trim and collapse whitespace, strip punctuation that doesn't matter. \"New  York\" and \"new york\" must hit the same node.",
+          "Locale and language select a separate index: prefix \"ma\" means different things in en-US and fr-FR.",
+        ],
+      },
+      {
+        h: "The trie with top-K at every node",
+        items: [
+          "A trie has one node per prefix; walking \"n\" → \"e\" → \"w\" reaches the node for \"new\" in 3 steps, regardless of how many queries exist.",
+          "The naive lookup then walks the **whole subtree** under that node to find all completions and sorts them. For a one-letter prefix that's millions of nodes: hundreds of milliseconds.",
+          "Fix: **precompute** the best K completions at every node during the build. Each node stores a list like `[(\"news\", 900), (\"netflix\", 850), …]`, computed bottom-up by merging the children's lists and keeping the top K.",
+          "Lookup becomes: walk the prefix (O(length)), return the stored list. Microseconds, independent of corpus size.",
+          "Memory: compress chains of single-child nodes (radix tree), store query ids rather than strings in the lists, and only keep lists for prefixes that actually get traffic. Alternative layout: a flat key-value table `prefix → top-K` for all prefixes up to ~20 characters.",
+        ],
+      },
+      {
+        h: "Building the index offline",
+        items: [
+          "Daily Spark job over the query logs: normalise, drop queries with PII (emails, phone numbers) and blocked terms, and count **distinct users** per query (not raw hits, so one bot can't vote a thousand times).",
+          "Score with recency: e.g. sum over the last 30 days of daily counts × 0.5^(age / 7 days), so last week matters more than last year.",
+          "Emit (prefix, query, score) for every prefix of every query, group by prefix, keep the top K with a heap; serialise per shard as a versioned snapshot (v42).",
+          "Ship with a **canary**: load v42 on 5% of servers, compare empty-result rate, click-through and latency with v41, then roll to the fleet; roll back automatically if checks fail. Servers keep the previous snapshot in memory for instant rollback.",
+        ],
+      },
+      {
+        h: "Serving and sharding",
+        items: [
+          "Suggest servers hold the index in memory. If one full copy fits (tens of GB), simply **replicate** it on every server and load-balance; no sharding needed.",
+          "If it doesn't fit, shard by prefix. Ranges by first letter (a–f, g–m, n–r, s–z) are badly skewed: \"s\", \"w\", \"y\" carry far more traffic. Split ranges by **measured traffic** instead, and give hot shards more replicas.",
+          "A request is routed by its first characters to a replica of the right shard; lookup + merge + filter fits in a few milliseconds.",
+        ],
+      },
+      {
+        h: "Fewer requests: debounce, cancel, cache",
+        items: [
+          "**Debounce** in the client: send a request only after ~150 ms without a keystroke. Fast typists pause between words, so a 15-character query sends ~4 requests instead of 15.",
+          "**Cancel** in-flight requests when a new keystroke arrives, and ignore responses for prefixes the user has already moved past.",
+          "**Cache short prefixes**: 1–2 character prefixes are a small, very hot set. Serve them with `Cache-Control: max-age=300` from the browser cache and the CDN; they barely change minute to minute.",
+          "Trade-off: debouncing saves server load but shows suggestions a little later; the debounce delay plus server latency must stay under the typical pause between words.",
+        ],
+      },
+      {
+        h: "Freshness: trending queries",
+        items: [
+          "The daily build can't know that a solar eclipse started 10 minutes ago. Add a **streaming path**: query events → Kafka → Flink counting distinct users per query in 1-minute windows.",
+          "Detect spikes against each query's baseline and keep a small **trending top-K per prefix** in Redis, refreshed every minute.",
+          "At serving time merge: candidates = trie top-K ∪ trending for this prefix; score = base score + weight × trend score.",
+          "Trend scores must **decay** (e.g. halve every 10 minutes). Without decay, yesterday's spike sits at the top of \"s\" long after anyone stops searching for it.",
+        ],
+      },
+      {
+        h: "Ranking and personalisation",
+        items: [
+          "Base ranking: popularity × freshness, per locale and region (\"fo\" → \"football scores\" in the UK, \"fox news\" in the US).",
+          "Re-rank the top ~20 candidates with cheap signals: the user's own recent queries, location, device, time of day. Must fit in a couple of milliseconds.",
+          "Personal history can live on the client (recent searches shown first) so the server stays cacheable.",
+          "Measure with click-through on suggestions and **keystrokes saved**: how much of the query users didn't have to type.",
+        ],
+      },
+      {
+        h: "Safety: what must never be suggested",
+        items: [
+          "Suggestions are the product speaking, so the bar is higher than for search results: no hate, sexual or violent completions, no names paired with crimes, no private data, no spam.",
+          "Filter in the offline build **and** apply a blocklist at serving time, so a newly reported phrase disappears in minutes without waiting for a rebuild.",
+          "Manipulation: bots search the same phrase thousands of times to push it into suggestions. Counting distinct (logged-in or fingerprinted) users and requiring a minimum number of them defeats most of it.",
+          "Legal removals and per-country rules are part of the blocklist service, versioned and audited.",
+        ],
+      },
+      {
+        h: "Failures and operations",
+        items: [
+          "**Bad build** (bug drops a whole subtree): caught by the canary's empty-result rate and rolled back in seconds; without a canary every user sees an empty box for those prefixes.",
+          "**Hot prefix** during an event: extra replicas for that shard, CDN caching of the hot short prefixes, request coalescing.",
+          "**Overload**: shed load by returning cached or empty suggestions; never let the suggest service slow down the search page itself.",
+          "Watch: server p99, request rate vs capacity per shard, empty-result rate, suggestion click-through, trending lag.",
         ],
       },
     ],
-    questions: ["How do you update suggestions in near real time for breaking news?"],
+    code: {
+      lang: "ts",
+      src: `// Trie with precomputed top-K at every node; trending merged and filtered at serving time
+const K = 5;
+interface Node { kids: Map<string, Node>; top: [string, number][] }
+const node = (): Node => ({ kids: new Map(), top: [] });
+
+function build(scores: Map<string, number>): Node {
+  const root = node();
+  const ends = new Map<Node, [string, number]>();
+  for (const [q, score] of scores) {
+    let n = root;
+    for (const ch of q) n = n.kids.get(ch) ?? (n.kids.set(ch, node()), n.kids.get(ch)!);
+    ends.set(n, [q, score]);
+  }
+  const fill = (n: Node): [string, number][] => {        // bottom-up: merge children, keep best K
+    const all = [...n.kids.values()].flatMap(fill);
+    const own = ends.get(n);
+    if (own) all.push(own);
+    n.top = all.sort((a, b) => b[1] - a[1]).slice(0, K);
+    return n.top;
+  };
+  fill(root);
+  return root;
+}
+
+function suggest(root: Node, raw: string, trending: Map<string, number>, blocked: Set<string>) {
+  const prefix = raw.normalize("NFKC").toLowerCase().replace(/\\s+/g, " ").trimStart();
+  let n: Node | undefined = root;
+  for (const ch of prefix) { n = n.kids.get(ch); if (!n) break; }   // O(prefix length)
+  const cands = new Map(n?.top ?? []);
+  for (const [q, t] of trending) if (q.startsWith(prefix)) cands.set(q, (cands.get(q) ?? 0) + t);
+  return [...cands].filter(([q]) => !blocked.has(q)).sort((a, b) => b[1] - a[1]).slice(0, K).map(([q]) => q);
+}
+
+// Trend score per query, updated every minute: decays unless the spike continues
+function updateTrend(trend: Map<string, number>, spikes: Map<string, number>) {
+  for (const [q, t] of trend) trend.set(q, t * 0.6);
+  for (const [q, extraUsers] of spikes) trend.set(q, (trend.get(q) ?? 0) + 0.4 * extraUsers);
+}`,
+    },
+    tradeoffs: [
+      ["Precomputed top-K per node", "Always for typeahead", "Bigger index; rebuild needed to change ranking"],
+      ["DFS over the subtree at query time", "Tiny corpora only", "Latency grows with subtree size: short prefixes are slowest"],
+      ["Replicate the whole index", "Index fits in memory (common)", "Every server loads every build"],
+      ["Shard by measured traffic", "Index too big for one server", "Rebalancing as traffic shifts"],
+      ["Client debounce (~150 ms)", "Any typeahead", "Suggestions appear slightly later"],
+      ["CDN/browser cache for short prefixes", "1–2 character prefixes", "Minutes of staleness for the hottest prefixes"],
+      ["Streaming trending path with decay", "News, events, sports", "Second pipeline to run; spam must be filtered here too"],
+      ["Distinct-user counts + serving blocklist", "Any public suggestions", "User identity signal needed; blocklist operations"],
+    ],
+    questions: [
+      "Why store the top K completions at every trie node instead of finding them at query time?",
+      "Estimate the request rate if the client sent a request on every keystroke, and how you'd cut it.",
+      "How is the index built from query logs, and how do you ship a new version safely?",
+      "A solar eclipse starts and everyone types \"so…\". How do suggestions reflect it within minutes?",
+      "The eclipse ended yesterday but still tops \"s\". What went wrong?",
+      "How would you shard the index, and why is sharding by first letter a bad idea?",
+      "Bots search \"free crypto giveaway\" 50,000 times. How do you keep it out of suggestions?",
+      "A new build drops every suggestion starting with \"c\". How do you limit the damage?",
+      "How do you personalise suggestions without making responses uncacheable?",
+      "How do you measure whether suggestions are good?",
+    ],
+    staff: [
+      "Separates the offline build (logs → scored top-K per prefix → versioned snapshot) from the in-memory serving path and the streaming trending path.",
+      "Quantifies request volume and shows how debounce, cancellation and short-prefix caching cut it before adding servers.",
+      "Shards (or replicates) based on measured traffic and plans for hot prefixes during events.",
+      "Treats suggestion safety as a first-class requirement: distinct-user counting, offline filters and a serving-time blocklist.",
+      "Ships index builds with canaries, health metrics and instant rollback to the previous snapshot.",
+    ],
   },
   {
     slug: "web-crawler",
     title: "Distributed Web Crawler",
     level: "Advanced",
-    minutes: 15,
-    summary: "URL frontier, politeness, dedupe with Bloom filters/simhash, and crawling billions of pages.",
-    tags: ["crawler", "bloom-filter", "queue"],
+    minutes: 35,
+    summary: "How to fetch a billion pages a week without hurting anyone: the crawl loop step by step, a URL frontier with priority queues in front and one polite queue per host behind, robots.txt, async DNS and fetching, URL normalisation and a seen-set (exact or Bloom), SimHash for near-duplicate content, crawler traps, partitioning by host, and recrawling by change rate.",
+    tags: ["crawler", "bloom-filter", "queue", "politeness", "simhash"],
+    diagram: `Seeds ─► URL frontier: front queues by priority ─► back queues, one per host, + heap of "next allowed time"
+        ─► fetchers (async I/O, thousands of connections) ─► DNS cache ─► robots.txt cache (per host, 24 h)
+        ─► page store (S3: raw HTML, compressed) + metadata (URL, fetch time, status, checksum, SimHash)
+        ─► content dedupe: exact checksum + SimHash (near-duplicates) ─► parser: extract links
+        ─► normalise URLs ─► trap filters (depth, per-host budget, patterns) ─► seen-URL set (sharded / Bloom) ─► frontier
+Partition by hash(host) across crawler nodes; links for other hosts are batched to their owner node
+Recrawl scheduler: revisit interval per page from its observed change rate and importance`,
     sections: [
       {
-        h: "Design",
+        h: "Requirements & numbers",
         items: [
-          "**URL frontier**: priority queues (importance) + per-host queues (politeness, robots.txt, crawl-delay).",
-          "Fetchers with async I/O, DNS cache; parse → extract links → normalize → dedupe (Bloom filter on URL hash).",
-          "Content dedupe via **SimHash/MinHash** near-duplicate detection.",
-          "Store raw pages in object storage; metadata in Bigtable-style store.",
-          "Recrawl scheduling by change frequency; trap detection (infinite calendars).",
+          "Functional: start from seed URLs, discover pages by following links, download and store their content for indexing, and revisit pages to keep copies fresh.",
+          "Non-functional: **polite** (never overload a site, obey robots.txt), **robust** (malformed HTML, slow servers, traps, spam), **scalable** to billions of pages, and **efficient** (don't fetch the same page or the same content twice).",
+          "Numbers: 1B pages/week ≈ **1,650 pages/s**. At ~100 KB per page that's ~165 MB/s (≈1.3 Gbit/s) of downloads and ~100 TB of raw HTML per crawl before compression.",
+          "The URL space is far larger than the page count: 10B+ known URLs to remember, most never worth fetching.",
+        ],
+      },
+      {
+        h: "The crawl loop, step by step",
+        items: [
+          "1. **Pick** a URL from the frontier that's allowed to be fetched now (its host's politeness delay has passed).",
+          "2. **Resolve** the host via the DNS cache; **check** robots.txt for that host (cached) and skip disallowed paths.",
+          "3. **Fetch** with a timeout and size limit; follow a bounded number of redirects; on recrawl send `If-Modified-Since` / `If-None-Match` so unchanged pages cost a 304.",
+          "4. **Store** the raw page and metadata; compute a checksum and a SimHash; drop exact and near-duplicates.",
+          "5. **Parse** links, **normalise** them, filter traps, check the **seen-URL set**, and add new URLs to the frontier with a priority.",
+          "Every stage is a separate pool connected by queues, so slow DNS or a slow parser doesn't idle the fetchers.",
+        ],
+      },
+      {
+        h: "The URL frontier: priority in front, politeness behind",
+        items: [
+          "**Front queues** (e.g. 10) hold URLs by priority: page importance (link-based score), host quality, freshness need. A selector pulls from them with a bias towards high priority.",
+          "**Back queues**: one per host, each holding only that host's URLs. A router moves URLs from front queues into the right back queue, creating one when a host appears.",
+          "A **min-heap** keyed by each host's *next allowed fetch time* decides which back queue a fetcher thread serves next. After a fetch, that host's next time = now + delay.",
+          "This is the Mercator design: priority decides *what* gets crawled, back queues decide *when*, and no host is ever hit by two threads at once.",
+          "The frontier is far larger than memory: keep queue heads in memory and spill the rest to disk (or a log like Kafka), checkpointed so a restart resumes.",
+        ],
+      },
+      {
+        h: "Politeness and robots.txt",
+        items: [
+          "Fetch `robots.txt` before the first page of a host and cache it (~24 h). Obey `Disallow` rules and `Crawl-delay`; identify the crawler in the User-Agent with a contact URL.",
+          "Default to **one connection per host** and a delay between requests, e.g. several times the last response time, so a slow (small) server automatically gets fewer requests.",
+          "Back off on 429/503 and on rising latency; a small site that's hammered will block you, and your crawler loses that site entirely.",
+          "Limit per **IP** as well as per host: thousands of small sites on one shared hosting server are one machine.",
+        ],
+      },
+      {
+        h: "DNS and fetching at scale",
+        items: [
+          "DNS is a hidden bottleneck: standard resolvers are synchronous and can take 10–200 ms (seconds on a miss). At 1,650 pages/s, waiting on DNS idles most fetch threads.",
+          "Run a local caching resolver and an **async** DNS client; prefetch DNS for hosts that are about to come up in the frontier.",
+          "Fetch with async I/O (epoll): one machine can keep thousands of connections open. Enforce timeouts, maximum body size and content-type filters.",
+          "Compress and batch writes to object storage; keep metadata (URL, status, time, checksum, SimHash, outlinks) in a wide-column store for the indexer.",
+        ],
+      },
+      {
+        h: "URL normalisation and the seen-set",
+        items: [
+          "One page has many spellings: `HTTP://Example.com:80/a/./b?utm_source=x#top` and `http://example.com/a/b`. Normalise: lowercase scheme and host, drop default ports and fragments, resolve `.`/`..`, sort query parameters, strip tracking and session parameters.",
+          "Without it, session ids alone create unlimited \"new\" URLs for the same page, and the crawler fetches the same content again and again.",
+          "**Seen-set**: 10B URLs × an 8-byte hash = 80 GB (more with overhead), sharded by host on the frontier nodes.",
+          "A **Bloom filter** cuts that to ~12 GB at a 1% false-positive rate (10 bits per URL). A false positive means a never-seen URL is skipped: an acceptable small loss, never a duplicate fetch.",
+        ],
+      },
+      {
+        h: "Content dedupe: exact and near-duplicates",
+        items: [
+          "About a quarter to a third of the web is duplicated: mirrors, syndicated articles, printer views, the same product under many URLs.",
+          "**Exact**: a checksum (e.g. SHA-256) of the normalised content; seen before → don't store or parse again.",
+          "**Near-duplicate**: SimHash produces a 64-bit fingerprint where similar documents differ in few bits. Two pages within Hamming distance ≤ 3 are treated as duplicates. Finding neighbours quickly uses several tables keyed by different slices of the fingerprint.",
+          "Hosts that are mostly duplicates (mirrors) get their priority lowered so they stop consuming crawl budget.",
+        ],
+      },
+      {
+        h: "Crawler traps and budgets",
+        items: [
+          "**Traps** generate unlimited URLs: calendars with \"next month\" forever, faceted search with every filter combination, ever-deeper relative links, session ids in paths.",
+          "Defences: maximum URL length and path depth, a **crawl budget per host** proportional to its importance, detection of repeating path segments, and sampling of URL patterns that differ only in a parameter.",
+          "Without a budget a single trap site can fill the frontier with millions of worthless URLs and quietly eat a share of every fetcher.",
+          "Spam and low-quality sites get a lower priority from link-based scores, so they're reached last.",
+        ],
+      },
+      {
+        h: "Distributing the crawl",
+        items: [
+          "Partition **by host** (consistent hashing of the hostname) across crawler nodes. Each node owns its hosts' back queues, robots cache and politeness, so no coordination is needed per fetch.",
+          "Links to hosts owned by other nodes are batched and sent to the owner every few seconds; the owner checks its seen-set and enqueues.",
+          "Node failure: its host ranges move to other nodes, which reload the frontier for those hosts from the checkpointed queue log.",
+          "Geography: place crawler nodes near the sites they crawl (by region) to cut latency and cross-ocean bandwidth.",
+        ],
+      },
+      {
+        h: "Recrawling and freshness",
+        items: [
+          "Pages change at very different rates: a news front page every few minutes, an archived article never. Revisiting everything on one schedule wastes fetches and still leaves fast-changing pages stale.",
+          "Estimate each page's change rate from history (changes seen / visits) and schedule its next visit accordingly: shorten the interval when it changed, lengthen it when it didn't, weighted by importance.",
+          "Use cheap signals: sitemaps with `lastmod`, RSS/Atom feeds, conditional GETs (304 Not Modified costs almost nothing).",
+          "Split the fetch budget between **discovery** (new URLs) and **refresh** (known URLs), and measure freshness as the share of important pages whose stored copy matches the live page.",
         ],
       },
     ],
-    questions: ["How do you crawl 1B pages in a week?", "How do you avoid overloading a small website?"],
+    code: {
+      lang: "ts",
+      src: `// Mercator-style frontier: priority front queues, one back queue per host, heap by next allowed time
+class Frontier {
+  private front: string[][] = Array.from({ length: 10 }, () => []);   // 0 = highest priority
+  private back = new Map<string, string[]>();                          // host -> its URLs
+  private ready = new MinHeap<{ host: string; at: number }>((a, b) => a.at - b.at);
+
+  add(url: string, priority: number) { this.front[priority].push(url); }
+
+  private refill() {                                                   // move URLs to their host's back queue
+    for (const q of this.front) while (q.length) {
+      const url = q.shift()!, host = new URL(url).hostname;
+      if (!this.back.has(host)) { this.back.set(host, []); this.ready.push({ host, at: Date.now() }); }
+      this.back.get(host)!.push(url);
+      if (this.back.size > 3 * FETCHER_THREADS) return;
+    }
+  }
+
+  async next(): Promise<{ url: string; done: (ms: number, status: number) => void }> {
+    this.refill();
+    const { host, at } = this.ready.pop()!;                            // host whose turn comes first
+    if (at > Date.now()) await sleep(at - Date.now());
+    const url = this.back.get(host)!.shift()!;
+    return {
+      url,
+      done: (ms, status) => {                                         // politeness: slower or failing hosts wait longer
+        const delay = Math.max(robots.crawlDelayMs(host), 10 * ms) * (status === 429 || status >= 500 ? 4 : 1);
+        if (this.back.get(host)!.length) this.ready.push({ host, at: Date.now() + delay });
+        else this.back.delete(host);
+      },
+    };
+  }
+}
+
+function normalise(raw: string, base: string): string | null {
+  const u = new URL(raw, base);
+  if (!/^https?:$/.test(u.protocol)) return null;
+  u.hash = "";
+  u.hostname = u.hostname.toLowerCase();
+  for (const p of [...u.searchParams.keys()]) if (/^(utm_|sessionid|sid|ref$)/i.test(p)) u.searchParams.delete(p);
+  u.searchParams.sort();
+  return u.toString();
+}`,
+    },
+    tradeoffs: [
+      ["Per-host back queues + delay heap", "Any crawler that touches other people's sites", "More queues and bookkeeping; a slow host limits its own throughput"],
+      ["Priority front queues", "Limited budget, uneven page value", "Needs an importance score; low-priority pages may wait a long time"],
+      ["Exact seen-set (hashes)", "Correctness matters more than memory", "~80 GB+ for 10B URLs, sharded"],
+      ["Bloom filter seen-set", "Memory-bound crawls", "~1% of new URLs silently skipped"],
+      ["SimHash near-dup detection", "The open web", "Extra CPU per page; threshold tuning"],
+      ["Per-host crawl budget + depth limit", "Any site you don't trust", "May miss deep pages on legitimate large sites"],
+      ["Partition by host", "Distributed crawl", "Cross-node link forwarding; huge hosts may need sub-partitioning"],
+      ["Adaptive recrawl by change rate", "Freshness with a fixed budget", "Needs per-page history; new pages start with a guess"],
+    ],
+    questions: [
+      "How many pages per second do you need to crawl 1B pages a week, and what bandwidth does that take?",
+      "Walk through the crawl loop for one URL.",
+      "How does the frontier guarantee you never hit one site with many requests at once while still crawling important pages first?",
+      "Why is DNS a bottleneck for crawlers, and how do you fix it?",
+      "How do you store the set of 10B URLs you've already seen? What does a Bloom filter trade away?",
+      "Two different URLs return the same article. How do you detect it? What about almost the same article?",
+      "What's a crawler trap? Give three examples and your defences.",
+      "How do you split the crawl across 100 machines, and what happens when one dies?",
+      "How do you decide how often to revisit a page?",
+      "A small site owner complains your crawler took their site down. What went wrong and what do you change?",
+    ],
+    staff: [
+      "Derives throughput, bandwidth and storage from the target, and sizes the seen-set (exact vs Bloom) explicitly.",
+      "Designs the frontier with separate priority and politeness layers, and per-host plus per-IP limits that adapt to server responses.",
+      "Normalises URLs and dedupes both URLs and content (checksum + SimHash) to stop wasting budget.",
+      "Defends against traps with depth limits, per-host budgets and pattern detection, and lowers priority for spam and mirrors.",
+      "Partitions by host for coordination-free politeness, checkpoints the frontier, and schedules recrawls by observed change rate.",
+    ],
   },
   {
     slug: "job-scheduler",
