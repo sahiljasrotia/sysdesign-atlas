@@ -1,0 +1,122 @@
+{
+ "src": "/explainers/patterns/multi-step-processes/voice.mp3?v=73775e2eb8",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Multi-step processes, explained from zero in about three minutes.",
+   "dur": 4.003
+  },
+  {
+   "text": "Charge the card, reserve the stock, book the courier. Any step can fail, and you can't just roll everything back.",
+   "dur": 6.526
+  },
+  {
+   "text": "Picture checkout as three calls in a row: charge the card, reserve the stock, book a courier.",
+   "dur": 5.453
+  },
+  {
+   "text": "The first two work. The courier service is down.",
+   "dur": 2.603
+  },
+  {
+   "text": "Now the card is charged and the stock is held, with no delivery. And there is no database transaction that spans three services to roll it all back.",
+   "dur": 9.229
+  },
+  {
+   "text": "Worse, if the server crashes halfway, the progress it kept in memory is gone.",
+   "dur": 4.369
+  },
+  {
+   "text": "There are two ways to run the steps. **Choreography**: each service listens for the previous service's event and does its part.",
+   "dur": 7.149
+  },
+  {
+   "text": "It is loosely coupled, but the overall flow is written down nowhere, which makes it hard to debug.",
+   "dur": 5.608
+  },
+  {
+   "text": "**Orchestration**: one coordinator calls each step in turn and records where every order is.",
+   "dur": 5.734
+  },
+  {
+   "text": "That gives you one place for retries, timeouts and undo, and an easy answer when support asks: where is my order?",
+   "dur": 7.009
+  },
+  {
+   "text": "Since you can't roll back across services, you undo by compensating. This is called a **saga**.",
+   "dur": 5.584
+  },
+  {
+   "text": "The courier step failed, so release the stock…",
+   "dur": 2.527
+  },
+  {
+   "text": "…then refund the card. Compensations run in reverse order.",
+   "dur": 3.624
+  },
+  {
+   "text": "So every step with a side effect needs a matching undo step, designed up front.",
+   "dur": 4.616
+  },
+  {
+   "text": "And a compensation can fail too, so it is retried until it succeeds.",
+   "dur": 4.032
+  },
+  {
+   "text": "Retries mean a step will sometimes run twice. So every call carries an idempotency key, and charging the same key again does nothing.",
+   "dur": 8.341
+  },
+  {
+   "text": "Save each state change and the event announcing it in one transaction, an outbox, so they can never disagree.",
+   "dur": 6.77
+  },
+  {
+   "text": "And name the states explicitly. Move from charged to shipped only with a conditional update, so a late or duplicate message can't move an order backwards.",
+   "dur": 9.357
+  },
+  {
+   "text": "Workflow engines make all of this much easier. You write the steps as ordinary code, including a wait of five minutes, or five days.",
+   "dur": 8.151
+  },
+  {
+   "text": "If the worker crashes halfway…",
+   "dur": 1.653
+  },
+  {
+   "text": "…another worker picks the workflow up and resumes at exactly the step it reached.",
+   "dur": 4.34
+  },
+  {
+   "text": "Engines like Temporal or Step Functions record every step's result, so crashes and deploys never lose an order.",
+   "dur": 7.078
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "No transaction spans services, so plan for partial failure.",
+   "dur": 3.831
+  },
+  {
+   "text": "Orchestration keeps the whole flow in one visible place.",
+   "dur": 3.409
+  },
+  {
+   "text": "In a saga, every side effect has a compensation.",
+   "dur": 2.95
+  },
+  {
+   "text": "Use idempotency keys, an outbox, and explicit states.",
+   "dur": 3.519
+  },
+  {
+   "text": "And let a workflow engine resume after crashes.",
+   "dur": 2.687
+  },
+  {
+   "text": "Now open the workflow playground in this lesson, and crash a worker halfway yourself.",
+   "dur": 4.655
+  }
+ ]
+}

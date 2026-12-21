@@ -1,0 +1,114 @@
+{
+ "src": "/explainers/patterns/long-running-tasks/voice.mp3?v=8662681826",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Long-running tasks, explained from zero in about three minutes.",
+   "dur": 3.734
+  },
+  {
+   "text": "A report that takes ten minutes, a video to transcode, an export of a user's data: none of it belongs inside an HTTP request.",
+   "dur": 9.003
+  },
+  {
+   "text": "The user asks for an export.",
+   "dur": 1.578
+  },
+  {
+   "text": "The API checks the request and answers right away: two oh two accepted, here is your job id.",
+   "dur": 6.018
+  },
+  {
+   "text": "The job goes onto a queue.",
+   "dur": 1.464
+  },
+  {
+   "text": "Workers pick jobs off the queue and do the heavy work.",
+   "dur": 2.985
+  },
+  {
+   "text": "As they go, they update a status store: running, forty percent…",
+   "dur": 3.753
+  },
+  {
+   "text": "…and finally done, with a link to the result.",
+   "dur": 2.325
+  },
+  {
+   "text": "How does the user find out? The page can poll the status every few seconds.",
+   "dur": 4.366
+  },
+  {
+   "text": "Or the server can push the update over server-sent events.",
+   "dur": 2.994
+  },
+  {
+   "text": "Or, for other systems, call a webhook. For people, send an email.",
+   "dur": 3.863
+  },
+  {
+   "text": "Polling is fine for a page that's open. For a job that takes hours, an email is kinder.",
+   "dur": 5.7
+  },
+  {
+   "text": "A worker takes a job with a lease, say sixty seconds, and keeps renewing it with heartbeats while it works.",
+   "dur": 5.988
+  },
+  {
+   "text": "If the worker crashes, the heartbeats stop.",
+   "dur": 2.308
+  },
+  {
+   "text": "The lease expires, and another worker takes the job.",
+   "dur": 2.893
+  },
+  {
+   "text": "That means a job will sometimes run twice. So handlers must be idempotent: producing the same export twice has to be harmless.",
+   "dur": 7.991
+  },
+  {
+   "text": "Failed jobs retry with growing delays. After a few failures, park the job in a dead-letter queue and alert someone.",
+   "dur": 7.097
+  },
+  {
+   "text": "One customer queues fifty thousand exports. Give each customer a fair share of the workers, so nobody else is stuck behind them.",
+   "dur": 7.849
+  },
+  {
+   "text": "Scale the worker pool on the queue's depth and on the age of the oldest job.",
+   "dur": 4.086
+  },
+  {
+   "text": "And when a job has many steps, or waits of hours, move up to a workflow engine instead of a bare queue.",
+   "dur": 5.88
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Answer at once, with a job id.",
+   "dur": 2.128
+  },
+  {
+   "text": "A queue feeds workers, which update a status store.",
+   "dur": 2.822
+  },
+  {
+   "text": "Tell the user by polling, push, a webhook or an email.",
+   "dur": 3.231
+  },
+  {
+   "text": "Use leases with heartbeats, idempotent handlers, and a dead-letter queue.",
+   "dur": 4.085
+  },
+  {
+   "text": "And share workers fairly, scaling on the age of the oldest job.",
+   "dur": 3.702
+  },
+  {
+   "text": "Now open the workflow playground in this lesson, and crash a worker mid-job yourself.",
+   "dur": 4.909
+  }
+ ]
+}

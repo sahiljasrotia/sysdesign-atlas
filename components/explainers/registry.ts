@@ -75,4 +75,39 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     load: () => import("./scripts/notification-system"),
     voice: () => import("./voice/hld--notification-system.json"),
   },
+  "patterns/realtime-updates": {
+    minutes: 3,
+    load: () => import("./scripts/realtime-updates"),
+    voice: () => import("./voice/patterns--realtime-updates.json"),
+  },
+  "patterns/dealing-with-contention": {
+    minutes: 3,
+    load: () => import("./scripts/dealing-with-contention"),
+    voice: () => import("./voice/patterns--dealing-with-contention.json"),
+  },
+  "patterns/multi-step-processes": {
+    minutes: 3,
+    load: () => import("./scripts/multi-step-processes"),
+    voice: () => import("./voice/patterns--multi-step-processes.json"),
+  },
+  "patterns/scaling-reads": {
+    minutes: 3,
+    load: () => import("./scripts/scaling-reads"),
+    voice: () => import("./voice/patterns--scaling-reads.json"),
+  },
+  "patterns/scaling-writes": {
+    minutes: 3,
+    load: () => import("./scripts/scaling-writes"),
+    voice: () => import("./voice/patterns--scaling-writes.json"),
+  },
+  "patterns/large-blobs": {
+    minutes: 3,
+    load: () => import("./scripts/large-blobs"),
+    voice: () => import("./voice/patterns--large-blobs.json"),
+  },
+  "patterns/long-running-tasks": {
+    minutes: 3,
+    load: () => import("./scripts/long-running-tasks"),
+    voice: () => import("./voice/patterns--long-running-tasks.json"),
+  },
 };

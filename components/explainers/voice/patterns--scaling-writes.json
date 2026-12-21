@@ -1,0 +1,110 @@
+{
+ "src": "/explainers/patterns/scaling-writes/voice.mp3?v=93ff7fdbae",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Scaling writes, explained from zero in about three minutes.",
+   "dur": 3.363
+  },
+  {
+   "text": "Reads can be copied and cached. Writes can't: every one has to land somewhere, exactly once.",
+   "dur": 5.556
+  },
+  {
+   "text": "Start with the cheap wins. A bigger machine with faster disks goes further than people expect.",
+   "dur": 5.206
+  },
+  {
+   "text": "Every index is one more write for every insert, so drop the indexes nobody uses.",
+   "dur": 5.056
+  },
+  {
+   "text": "And batch. Five hundred rows in one statement means one round trip and one commit instead of five hundred.",
+   "dur": 6.247
+  },
+  {
+   "text": "Traffic comes in waves. Instead of writing straight to the database, append to a durable log like Kafka.",
+   "dur": 6.346
+  },
+  {
+   "text": "Writers drain it at a steady rate the database can handle, in batches.",
+   "dur": 4.03
+  },
+  {
+   "text": "The spike waits in the log instead of knocking the database over. The cost is that writes become visible a little later.",
+   "dur": 6.974
+  },
+  {
+   "text": "When one primary truly can't keep up, split the data into shards, each with its own primary.",
+   "dur": 5.494
+  },
+  {
+   "text": "Pick the key carefully. A user id or device id has many values, spreads evenly, and usually matches how you read.",
+   "dur": 7.918
+  },
+  {
+   "text": "A date or a country is a bad key. Every write today lands on today's shard.",
+   "dur": 4.656
+  },
+  {
+   "text": "And design so each operation touches one shard. Transactions across shards are slow and fragile.",
+   "dur": 6.33
+  },
+  {
+   "text": "For append-heavy data, use storage built for writing. Log-structured engines like Cassandra or RocksDB…",
+   "dur": 6.915
+  },
+  {
+   "text": "…write to memory and a sequential log, and sort things out later. No in-place updates.",
+   "dur": 5.094
+  },
+  {
+   "text": "And the cheapest write is one you don't make. A million events can become one row per minute.",
+   "dur": 5.17
+  },
+  {
+   "text": "Aggregate before writing, sample where you can, compress, and let old data expire.",
+   "dur": 4.925
+  },
+  {
+   "text": "Last, hot keys. A viral post gets a hundred thousand likes a second, all to one counter, on one partition. DynamoDB allows about a thousand writes a second per key.",
+   "dur": 11.57
+  },
+  {
+   "text": "So add a random suffix to the key, and spread the writes over several keys.",
+   "dur": 4.25
+  },
+  {
+   "text": "A read adds them together. Reads cost a little more, and the writes stop being throttled.",
+   "dur": 4.897
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Start with the cheap wins: a bigger machine, fewer indexes, and batches.",
+   "dur": 4.152
+  },
+  {
+   "text": "Buffer spikes in a log.",
+   "dur": 1.333
+  },
+  {
+   "text": "Shard by a key with many, evenly spread values.",
+   "dur": 2.805
+  },
+  {
+   "text": "Use log-structured storage, and write less.",
+   "dur": 2.497
+  },
+  {
+   "text": "And spread hot keys with a random suffix, summing them on read.",
+   "dur": 3.679
+  },
+  {
+   "text": "Now open the DynamoDB playground in this lesson, and fix a hot partition with write sharding.",
+   "dur": 5.836
+  }
+ ]
+}

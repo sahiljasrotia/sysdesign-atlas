@@ -1,0 +1,102 @@
+{
+ "src": "/explainers/patterns/scaling-reads/voice.mp3?v=5c271b1ef7",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Scaling reads, explained from zero in about three minutes.",
+   "dur": 3.523
+  },
+  {
+   "text": "Most systems read ten to a thousand times more than they write. Here is the ladder for handling that.",
+   "dur": 5.753
+  },
+  {
+   "text": "Climb the ladder one rung at a time. First, fix the query: the right index, no query per row in a loop, and only the columns you need. This alone often wins ten times.",
+   "dur": 10.917
+  },
+  {
+   "text": "Second, cache. In the process's own memory, then a shared cache like Redis, then the CDN for anything public.",
+   "dur": 7.143
+  },
+  {
+   "text": "Third, read replicas: more copies of the database to spread reads across.",
+   "dur": 4.541
+  },
+  {
+   "text": "Fourth, precompute. Build views, counters and feed lists ahead of time, so a read is a lookup instead of a calculation.",
+   "dur": 7.515
+  },
+  {
+   "text": "And fifth, give query shapes your database is bad at to a store built for them, like a search engine.",
+   "dur": 5.521
+  },
+  {
+   "text": "A cache answers in about a millisecond.",
+   "dur": 2.209
+  },
+  {
+   "text": "On a miss, read the database and keep the answer for next time.",
+   "dur": 3.467
+  },
+  {
+   "text": "The price is staleness. A time to live sets how old a cached answer is allowed to be.",
+   "dur": 5.063
+  },
+  {
+   "text": "And add a little randomness to those times, so popular keys don't all expire in the same second.",
+   "dur": 5.594
+  },
+  {
+   "text": "Replicas copy every write from the primary and serve reads.",
+   "dur": 3.53
+  },
+  {
+   "text": "But the copy arrives a little late, usually a fraction of a second, sometimes much more.",
+   "dur": 4.962
+  },
+  {
+   "text": "So you change your profile name, reload, and see the old one. The fix: for a few seconds after you write, send your own reads to the primary. That is called read your writes.",
+   "dur": 10.094
+  },
+  {
+   "text": "During a sale, one product gets a million reads a second. One key lives on one cache node, so sharding can't spread it.",
+   "dur": 7.376
+  },
+  {
+   "text": "Cache it inside each app server for a second or two.",
+   "dur": 2.98
+  },
+  {
+   "text": "Or keep several copies under different keys, and read one at random.",
+   "dur": 3.738
+  },
+  {
+   "text": "And when it expires, don't let a million requests hit the database at once. Let one request rebuild it, while the rest wait or get the slightly stale value.",
+   "dur": 9.502
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Climb the ladder: fix the query, cache, add replicas, precompute, then special stores.",
+   "dur": 5.357
+  },
+  {
+   "text": "Caches cost staleness, so jitter the expiry times.",
+   "dur": 3.163
+  },
+  {
+   "text": "Replicas lag, so route your own reads to the primary.",
+   "dur": 3.147
+  },
+  {
+   "text": "And handle hot keys with local caches, copies, and one rebuild at a time.",
+   "dur": 4.693
+  },
+  {
+   "text": "Now open the Redis playground in this lesson, and create a hot key yourself.",
+   "dur": 4.409
+  }
+ ]
+}

@@ -1,0 +1,114 @@
+{
+ "src": "/explainers/patterns/realtime-updates/voice.mp3?v=9564c3dbbc",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Real-time updates, explained from zero in about three minutes.",
+   "dur": 3.701
+  },
+  {
+   "text": "A new message, a price change, a driver moving on the map: how does the server tell the client?",
+   "dur": 5.594
+  },
+  {
+   "text": "There are four ways. **Polling**: the client asks every few seconds whether anything changed. Simple, but most answers are no, and news can be a whole interval late.",
+   "dur": 10.09
+  },
+  {
+   "text": "**Long polling**: the client asks, and the server holds the request open until there is news. One request per update.",
+   "dur": 7.141
+  },
+  {
+   "text": "**Server-sent events**: one HTTP response that never ends, streaming events to the client. It reconnects on its own. This is how chat assistants stream their answers.",
+   "dur": 11.11
+  },
+  {
+   "text": "**WebSockets**: a two-way connection that stays open. Needed for chat, games and shared editors, but each connection is state a server must hold.",
+   "dur": 9.133
+  },
+  {
+   "text": "Pick the simplest one that meets your needs. Order status changes a few times an hour, so polling every thirty seconds is fine.",
+   "dur": 7.624
+  },
+  {
+   "text": "Live scores or an AI answer streaming in only flow one way, so server-sent events fit.",
+   "dur": 5.441
+  },
+  {
+   "text": "Chat, games and shared editing need both directions, so use WebSockets.",
+   "dur": 4.242
+  },
+  {
+   "text": "And when the app is in the background, none of these work. Send a push notification.",
+   "dur": 4.512
+  },
+  {
+   "text": "Now the server side. Clients hold open connections to connection servers. Each one holds tens of thousands of sockets.",
+   "dur": 7.406
+  },
+  {
+   "text": "When an order changes, the order service doesn't know which server Ana is on. It publishes the update to a pub/sub layer.",
+   "dur": 7.047
+  },
+  {
+   "text": "The connection server that holds Ana's socket is subscribed, picks it up, and pushes it down to her phone.",
+   "dur": 6.034
+  },
+  {
+   "text": "A registry that maps each user to their server lets you send the update only where it is needed, instead of to every server.",
+   "dur": 7.024
+  },
+  {
+   "text": "Connections drop. Ana goes into a tunnel, and two updates go out while she is gone.",
+   "dur": 4.868
+  },
+  {
+   "text": "When she reconnects, her client says: the last event I saw was forty. The server sends forty-one and forty-two.",
+   "dur": 6.728
+  },
+  {
+   "text": "So give every event an id, and keep recent events long enough to replay them.",
+   "dur": 4.548
+  },
+  {
+   "text": "Deploys are the big one: restarting a connection server drops every socket at once. Drain servers slowly, and have clients reconnect after a random delay.",
+   "dur": 9.857
+  },
+  {
+   "text": "One special case: a live final with five million viewers.",
+   "dur": 3.556
+  },
+  {
+   "text": "Pushing every event to five million sockets is a fan-out storm.",
+   "dur": 3.825
+  },
+  {
+   "text": "Instead, clients fetch a snapshot that the CDN caches for a few seconds, and only a sample of events is pushed live.",
+   "dur": 7.528
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Choose the simplest of polling, long polling, server-sent events and WebSockets that fits.",
+   "dur": 5.58
+  },
+  {
+   "text": "Connection servers, a registry and pub/sub route each update to the right socket.",
+   "dur": 4.735
+  },
+  {
+   "text": "Give events ids, so clients can resume after a drop.",
+   "dur": 3.247
+  },
+  {
+   "text": "And drain on deploys, with clients reconnecting after random delays.",
+   "dur": 4.211
+  },
+  {
+   "text": "Now open the polling versus push demo in this lesson, and compare them yourself.",
+   "dur": 4.509
+  }
+ ]
+}

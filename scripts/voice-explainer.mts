@@ -82,6 +82,8 @@ export function toSpeech(text: string): string {
     [/\bDNS\b/g, 'D N S'],
     [/\bPACELC\b/g, 'pass elk'],
     [/RabbitMQ/g, 'Rabbit M Q'],
+    [/\bpub\/sub\b/gi, 'pub sub'],
+    [/\bAI\b/g, 'A I'],
     [/(\w)DB\b/g, '$1 D B'],
     [/\bDB\b/g, 'database'],
     [/\bids\b/g, 'I Dees'],

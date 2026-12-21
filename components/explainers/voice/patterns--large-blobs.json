@@ -1,0 +1,110 @@
+{
+ "src": "/explainers/patterns/large-blobs/voice.mp3?v=45202194fe",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Handling large files, explained from zero in about three minutes.",
+   "dur": 3.918
+  },
+  {
+   "text": "Videos, photos, documents: gigabytes that your app servers should never have to carry.",
+   "dur": 5.343
+  },
+  {
+   "text": "The naive way sends a two gigabyte video to your app server…",
+   "dur": 3.528
+  },
+  {
+   "text": "…which then sends it again to object storage.",
+   "dur": 2.416
+  },
+  {
+   "text": "Every upload ties up a server for minutes, doubles the traffic, and fails if that server is restarted.",
+   "dur": 6.081
+  },
+  {
+   "text": "Instead, the client asks your API for permission to upload.",
+   "dur": 3.528
+  },
+  {
+   "text": "The API replies with a presigned URL: a link signed with your storage credentials, valid for a few minutes.",
+   "dur": 7.087
+  },
+  {
+   "text": "The client uploads straight to object storage with it.",
+   "dur": 2.66
+  },
+  {
+   "text": "The URL allows one upload, to one key, for a short time, and your servers never touch the bytes.",
+   "dur": 6.273
+  },
+  {
+   "text": "For big files, split the upload into parts of five to a hundred megabytes.",
+   "dur": 4.154
+  },
+  {
+   "text": "Parts upload in parallel, which is faster.",
+   "dur": 2.349
+  },
+  {
+   "text": "And if the network drops during part four, only part four is sent again. The other parts are already safe.",
+   "dur": 6.306
+  },
+  {
+   "text": "Your database still needs a row for every file. It starts as pending when the URL is handed out.",
+   "dur": 5.998
+  },
+  {
+   "text": "It becomes uploaded when object storage itself sends an event saying the file arrived. Don't just trust the client.",
+   "dur": 6.913
+  },
+  {
+   "text": "That same event kicks off the slow work: thumbnails, video transcoding, virus scans.",
+   "dur": 5.148
+  },
+  {
+   "text": "And a sweeper cleans up pending rows whose upload never happened.",
+   "dur": 3.631
+  },
+  {
+   "text": "For downloads, serve files from a CDN, close to every viewer.",
+   "dur": 3.926
+  },
+  {
+   "text": "Private files get signed URLs that work for a few minutes, for one viewer.",
+   "dur": 4.593
+  },
+  {
+   "text": "Range requests let a video player jump to minute twelve without downloading the start.",
+   "dur": 5.173
+  },
+  {
+   "text": "And naming files by a hash of their content means identical uploads are stored once and can be cached forever.",
+   "dur": 6.659
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Hand out presigned URLs, so clients upload straight to storage.",
+   "dur": 3.985
+  },
+  {
+   "text": "Upload big files in parts, and retry only the parts that failed.",
+   "dur": 3.781
+  },
+  {
+   "text": "Track each file's state, confirmed by storage's own event.",
+   "dur": 3.445
+  },
+  {
+   "text": "And serve through a CDN, with signed URLs and range requests.",
+   "dur": 4.416
+  },
+  {
+   "text": "Now try the practice questions at the end of this lesson, starting with resumable uploads.",
+   "dur": 5.102
+  }
+ ]
+}

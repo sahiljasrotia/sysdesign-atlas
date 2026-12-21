@@ -1,0 +1,126 @@
+{
+ "src": "/explainers/patterns/dealing-with-contention/voice.mp3?v=4cf14c3278",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Dealing with contention, explained from zero in about three minutes.",
+   "dur": 3.882
+  },
+  {
+   "text": "The last concert seat, the last item in stock, one bank balance: many requests, one thing to change.",
+   "dur": 6.142
+  },
+  {
+   "text": "Here is the classic bug. Two shoppers want the last item. Both read the stock at the same moment, and both see one.",
+   "dur": 6.964
+  },
+  {
+   "text": "Both write zero, and both orders go through. One item, sold twice.",
+   "dur": 4.315
+  },
+  {
+   "text": "The mistake is checking the condition in application code, then writing without any condition at all.",
+   "dur": 5.443
+  },
+  {
+   "text": "The simplest correct fix: put the condition inside the write. Take one off the stock, only if the stock is above zero.",
+   "dur": 7.127
+  },
+  {
+   "text": "The database runs it atomically. One row changed means you got it.",
+   "dur": 4.161
+  },
+  {
+   "text": "Zero rows means it is gone.",
+   "dur": 1.803
+  },
+  {
+   "text": "With a thousand units and a hundred thousand buyers, exactly a thousand orders succeed. No locks in your code at all.",
+   "dur": 7.199
+  },
+  {
+   "text": "For changes that are more than one number, there are two styles. **Optimistic**: read a version number, and write only if the version hasn't changed.",
+   "dur": 8.395
+  },
+  {
+   "text": "If someone else changed the row first, zero rows match. Re-read, and try again.",
+   "dur": 4.768
+  },
+  {
+   "text": "That is ideal when conflicts are rare, because nobody waits.",
+   "dur": 3.49
+  },
+  {
+   "text": "**Pessimistic**: lock the row first, then change it. Anyone else waits their turn.",
+   "dur": 4.636
+  },
+  {
+   "text": "No retries, but requests queue up behind the lock.",
+   "dur": 2.879
+  },
+  {
+   "text": "Use it for short, busy sections, and never hold a lock while calling something slow, like a payment provider.",
+   "dur": 6.294
+  },
+  {
+   "text": "When a step is slow, like paying, don't lock during it. Place a hold that expires, say ten minutes.",
+   "dur": 5.44
+  },
+  {
+   "text": "Pay, then confirm, but only if the hold is still yours.",
+   "dur": 3.313
+  },
+  {
+   "text": "If the buyer walks away, the hold simply expires.",
+   "dur": 2.965
+  },
+  {
+   "text": "The scarce item is protected by a short reservation, never by the slow payment itself.",
+   "dur": 5.232
+  },
+  {
+   "text": "At a hundred thousand attempts a second on one row, even the atomic update becomes a queue.",
+   "dur": 5.443
+  },
+  {
+   "text": "So split the row. A hundred units become ten rows of ten, and each buyer picks one at random.",
+   "dur": 5.717
+  },
+  {
+   "text": "Or send every change for one item through a single queue partition, so one worker applies them in order.",
+   "dur": 6.045
+  },
+  {
+   "text": "Or put a waiting room in front, letting people in at a rate the system can take.",
+   "dur": 4.179
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Never check in code, then write blindly.",
+   "dur": 2.373
+  },
+  {
+   "text": "Use a conditional update that checks and writes in one statement.",
+   "dur": 3.448
+  },
+  {
+   "text": "Optimistic when conflicts are rare. Pessimistic for short, busy sections.",
+   "dur": 4.67
+  },
+  {
+   "text": "Use holds that expire around slow steps.",
+   "dur": 2.344
+  },
+  {
+   "text": "And split, serialise or queue the true hotspots.",
+   "dur": 2.753
+  },
+  {
+   "text": "Now open the Postgres transaction lab in this lesson, and cause a lost update yourself.",
+   "dur": 5.193
+  }
+ ]
+}
