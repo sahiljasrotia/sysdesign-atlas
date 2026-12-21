@@ -1,0 +1,162 @@
+{
+ "src": "/explainers/hld/ride-hailing/voice.mp3?v=6b42e8e4a9",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a ride hailing app like Uber, explained from zero in about four minutes.",
+   "dur": 4.833
+  },
+  {
+   "text": "Two hard parts: a flood of location updates, and making sure one driver is never given to two riders.",
+   "dur": 6.187
+  },
+  {
+   "text": "Every driver's phone sends its position about every four seconds.",
+   "dur": 3.866
+  },
+  {
+   "text": "With five million drivers online, that is one and a quarter million updates a second. Far too many for a normal database.",
+   "dur": 7.542
+  },
+  {
+   "text": "So positions live **in memory**, in a location service split by city.",
+   "dur": 3.934
+  },
+  {
+   "text": "Each ping is also copied to Kafka, for surge pricing, the rider's map, and arrival time models. None of them slow down the write.",
+   "dur": 8.208
+  },
+  {
+   "text": "And losing that memory is fine. The next round of pings rebuilds it within four seconds.",
+   "dur": 5.072
+  },
+  {
+   "text": "To find nearby drivers, split the map into cells. Uber uses hexagons, about half a kilometre across.",
+   "dur": 6.603
+  },
+  {
+   "text": "The index is just: for each cell, which drivers are in it.",
+   "dur": 3.266
+  },
+  {
+   "text": "But a driver fifty metres away can be just across a cell border.",
+   "dur": 3.72
+  },
+  {
+   "text": "So search the rider's cell and the ring of six around it. If there are too few drivers, widen to the next ring.",
+   "dur": 6.433
+  },
+  {
+   "text": "Then rank by driving time on real roads, not straight-line distance. A driver across a river can be ten minutes away.",
+   "dur": 7.512
+  },
+  {
+   "text": "Now dispatch. The rider requests a ride.",
+   "dur": 2.567
+  },
+  {
+   "text": "The service finds nearby drivers, ranked by arrival time.",
+   "dur": 3.613
+  },
+  {
+   "text": "It reserves the best one.",
+   "dur": 1.272
+  },
+  {
+   "text": "And sends that driver an offer, which they have about fifteen seconds to accept.",
+   "dur": 4.381
+  },
+  {
+   "text": "Accept, and the car is on its way.",
+   "dur": 1.927
+  },
+  {
+   "text": "Decline, or no answer, and the driver is released and the next one gets the offer.",
+   "dur": 4.883
+  },
+  {
+   "text": "The request carries an id, so a double tap never creates two rides.",
+   "dur": 3.89
+  },
+  {
+   "text": "Here is the race. Two riders on the same street request in the same second. Two dispatchers both see driver D as the best choice.",
+   "dur": 8.16
+  },
+  {
+   "text": "The location index can't stop this. It is a fast, slightly stale view. The guarantee comes from the driver's state record, with one conditional update: set D to offered, only if D is still available.",
+   "dur": 12.811
+  },
+  {
+   "text": "Exactly one dispatcher wins. The other sees zero rows changed and moves to its next candidate in milliseconds.",
+   "dur": 7.279
+  },
+  {
+   "text": "The reservation has an expiry. If a dispatcher crashes, or the driver never answers, D goes back to the pool on their own.",
+   "dur": 7.624
+  },
+  {
+   "text": "Keep driver state sharded by city, so this is a single-partition write. No distributed transaction needed.",
+   "dur": 6.614
+  },
+  {
+   "text": "How do you pick which rider gets which driver? The greedy way takes the closest driver the moment each request arrives.",
+   "dur": 6.815
+  },
+  {
+   "text": "It is simple, but locally good choices add up badly. Rider one can grab the only driver near rider two.",
+   "dur": 6.885
+  },
+  {
+   "text": "Batch matching waits a second or two, then assigns all riders and drivers in the area together, minimising the total pickup time.",
+   "dur": 7.725
+  },
+  {
+   "text": "It costs a short wait, and needs the whole area in one place, which a city shard gives you.",
+   "dur": 5.1
+  },
+  {
+   "text": "Surge pricing is a stream job. Per cell, per minute, it compares demand with available drivers.",
+   "dur": 5.983
+  },
+  {
+   "text": "The multiplier is smoothed across neighbouring cells and over time, and capped, so prices don't flicker every few seconds.",
+   "dur": 7.169
+  },
+  {
+   "text": "Two failures to plan for. Ghost drivers: an app was killed but still looks available. Drop any driver with no ping for thirty seconds.",
+   "dur": 8.281
+  },
+  {
+   "text": "And an index shard dies. A replica takes over, or it simply refills from the next pings. Trips themselves live in a durable store, so none are lost.",
+   "dur": 9.632
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Keep locations in memory. The next ping rebuilds them.",
+   "dur": 3.194
+  },
+  {
+   "text": "Search the rider's cell and the ring around it, and rank by driving time.",
+   "dur": 4.021
+  },
+  {
+   "text": "Reserve a driver with a conditional update that expires.",
+   "dur": 3.288
+  },
+  {
+   "text": "Match in small batches to cut the total pickup time.",
+   "dur": 3.044
+  },
+  {
+   "text": "And evict ghost drivers, while trips stay in a durable store.",
+   "dur": 3.339
+  },
+  {
+   "text": "Now open the dispatch playground in this lesson, and put a rider at a cell border.",
+   "dur": 4.496
+  }
+ ]
+}

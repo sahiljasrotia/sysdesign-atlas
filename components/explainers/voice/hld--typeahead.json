@@ -1,0 +1,138 @@
+{
+ "src": "/explainers/hld/typeahead/voice.mp3?v=a074ab511c",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing search autocomplete, explained from zero in about four minutes.",
+   "dur": 4.309
+  },
+  {
+   "text": "Suggestions have to arrive before your next keystroke: under a hundred milliseconds, start to finish.",
+   "dur": 5.672
+  },
+  {
+   "text": "Five billion searches a day, about ten keystrokes each.",
+   "dur": 3.224
+  },
+  {
+   "text": "If every keystroke sent a request, that is five hundred and eighty thousand requests a second.",
+   "dur": 5.253
+  },
+  {
+   "text": "And the server gets about ten milliseconds to answer.",
+   "dur": 2.627
+  },
+  {
+   "text": "The data itself is small. About a hundred million queries fit in memory. The fight is speed and request volume.",
+   "dur": 6.939
+  },
+  {
+   "text": "The classic structure is a **trie**: one node per prefix. Typing n, e, w walks three steps to the node for new.",
+   "dur": 7.31
+  },
+  {
+   "text": "The naive lookup then walks everything below that node to find completions, and sorts them. For a one-letter prefix that is millions of nodes. Far too slow.",
+   "dur": 9.516
+  },
+  {
+   "text": "The fix is to precompute. During the build, every node stores its own best five completions.",
+   "dur": 5.699
+  },
+  {
+   "text": "Now a lookup walks the prefix and returns the list it finds there. Microseconds, however big the data.",
+   "dur": 6.314
+  },
+  {
+   "text": "The index is built offline, once a day, from the query logs.",
+   "dur": 3.603
+  },
+  {
+   "text": "Clean the queries, and count them.",
+   "dur": 1.568
+  },
+  {
+   "text": "Keep the top completions for every prefix, and write a versioned snapshot.",
+   "dur": 4.126
+  },
+  {
+   "text": "Count distinct users, not raw searches, so one bot can't push a phrase. And weight recent weeks more.",
+   "dur": 6.169
+  },
+  {
+   "text": "Then ship the new snapshot to five percent of servers first. If empty results or clicks look wrong, roll back in seconds. Otherwise, everyone gets it.",
+   "dur": 9.296
+  },
+  {
+   "text": "Most of the savings happen in the browser. Debounce: wait about a hundred and fifty milliseconds without a keystroke before asking. Fifteen letters become about four requests.",
+   "dur": 10.787
+  },
+  {
+   "text": "Cancel the request in flight when a new key arrives, and ignore answers for prefixes the user already typed past.",
+   "dur": 7.12
+  },
+  {
+   "text": "And cache one and two letter prefixes in the browser and the CDN for a few minutes. They are a small set that carries a lot of traffic.",
+   "dur": 8.129
+  },
+  {
+   "text": "The trade-off: the debounce plus the server time must stay shorter than the natural pause between words.",
+   "dur": 5.713
+  },
+  {
+   "text": "Freshness. A solar eclipse started ten minutes ago, and everyone is typing about it. The daily build can't know that.",
+   "dur": 6.948
+  },
+  {
+   "text": "So add a streaming path: queries flow through Kafka, get counted every minute, and spikes become a small trending list per prefix in Redis.",
+   "dur": 8.131
+  },
+  {
+   "text": "At read time, merge the trie's list with the trending list.",
+   "dur": 3.07
+  },
+  {
+   "text": "And make trend scores decay. Without it, yesterday's spike would sit at the top long after people stop searching for it.",
+   "dur": 6.83
+  },
+  {
+   "text": "Finally, safety. A suggestion is the product speaking, so the bar is higher than for search results: no hateful or private completions.",
+   "dur": 8.699
+  },
+  {
+   "text": "Filter them out in the offline build, and also apply a blocklist when serving.",
+   "dur": 4.413
+  },
+  {
+   "text": "That way a newly reported phrase disappears in minutes, without waiting for tomorrow's build.",
+   "dur": 5.384
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Use a trie that stores the best completions at every node.",
+   "dur": 3.407
+  },
+  {
+   "text": "Build it offline from distinct users, and ship it with a canary.",
+   "dur": 3.552
+  },
+  {
+   "text": "Debounce, cancel, and cache short prefixes.",
+   "dur": 2.584
+  },
+  {
+   "text": "Merge in a trending list that decays.",
+   "dur": 1.915
+  },
+  {
+   "text": "And filter offline, with a blocklist at serving time too.",
+   "dur": 3.301
+  },
+  {
+   "text": "Now open the typeahead playground in this lesson, and turn off top-K to feel the difference.",
+   "dur": 5.146
+  }
+ ]
+}

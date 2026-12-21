@@ -1,0 +1,198 @@
+{
+ "src": "/explainers/hld/chat-system/voice.mp3?v=928a95444b",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a chat system like WhatsApp or Slack, explained from zero in about five minutes.",
+   "dur": 5.409
+  },
+  {
+   "text": "Once you see the tick, the message must never be lost, never show up twice, and appear in the same order for everyone.",
+   "dur": 6.545
+  },
+  {
+   "text": "Every phone and laptop keeps one WebSocket open to a **gateway**.",
+   "dur": 3.743
+  },
+  {
+   "text": "A gateway holds hundreds of thousands of idle sockets and does nothing else: encryption, login, heartbeats.",
+   "dur": 6.737
+  },
+  {
+   "text": "The real logic lives in a separate **chat service**, so gateways can restart without losing anything.",
+   "dur": 5.695
+  },
+  {
+   "text": "Messages are stored by conversation.",
+   "dur": 2.263
+  },
+  {
+   "text": "And a **session registry** in Redis remembers which gateway each device is connected to right now. It expires on its own if heartbeats stop.",
+   "dur": 8.468
+  },
+  {
+   "text": "Follow one message. Alice's phone gives it a random id, the client message id, and sends it.",
+   "dur": 6.259
+  },
+  {
+   "text": "The chat service gives it the next **sequence number** for this conversation, forty-two, and stores it.",
+   "dur": 5.3
+  },
+  {
+   "text": "Only then does it reply to Alice. Now she sees one tick. Storing before the tick is what makes the tick a promise.",
+   "dur": 6.646
+  },
+  {
+   "text": "Next, it asks the registry where Bob's devices are connected.",
+   "dur": 3.874
+  },
+  {
+   "text": "And sends the message to that gateway, which pushes it down Bob's socket.",
+   "dur": 3.939
+  },
+  {
+   "text": "Bob's phone confirms, and Alice sees two ticks.",
+   "dur": 2.84
+  },
+  {
+   "text": "If any step after storing fails, Bob still gets the message the next time his phone syncs.",
+   "dur": 5.12
+  },
+  {
+   "text": "Order. Phone clocks can be off by minutes.",
+   "dur": 2.29
+  },
+  {
+   "text": "Sort by them and a reply can appear above the question it answers.",
+   "dur": 3.786
+  },
+  {
+   "text": "Instead, each conversation gets its own counter, and every device sorts by it. Everyone sees the same order.",
+   "dur": 7.03
+  },
+  {
+   "text": "Order only matters inside one conversation, so the counters are independent. No global bottleneck.",
+   "dur": 6.417
+  },
+  {
+   "text": "And sequence numbers expose gaps. A phone holding forty that receives forty-two knows forty-one is missing, and asks for it.",
+   "dur": 7.542
+  },
+  {
+   "text": "Networks drop things. Say Alice's message arrives, but the acknowledgement is lost on the way back.",
+   "dur": 6.171
+  },
+  {
+   "text": "Her phone retries, with the same client message id.",
+   "dur": 3.244
+  },
+  {
+   "text": "The server remembers that id and returns the original sequence number instead of storing a second copy.",
+   "dur": 6.299
+  },
+  {
+   "text": "Retries give at-least-once delivery. Deduplicating by id turns that into exactly one stored copy.",
+   "dur": 6.801
+  },
+  {
+   "text": "Messages not yet acknowledged wait in a small outbox on the phone, so they survive the app being closed.",
+   "dur": 6.112
+  },
+  {
+   "text": "If Bob is offline, there is no registry entry. The server sends a push notification instead. But push can be delayed or dropped, so it is never the only copy.",
+   "dur": 10.349
+  },
+  {
+   "text": "When Bob's phone reconnects, it says: in this conversation I have up to forty. The server sends forty-one and forty-two.",
+   "dur": 7.353
+  },
+  {
+   "text": "That sync is the real delivery mechanism. Live pushes only make it instant.",
+   "dur": 4.924
+  },
+  {
+   "text": "Each device has its own registry entry, acks on its own, and syncs on its own. That is also how your sent message shows up on your laptop.",
+   "dur": 8.893
+  },
+  {
+   "text": "A group message is stored once, under the group's conversation.",
+   "dur": 3.371
+  },
+  {
+   "text": "Fan-out happens on delivery. Group the members' devices by gateway, and send one call per gateway with its list of sockets.",
+   "dur": 7.815
+  },
+  {
+   "text": "Two hundred members with one and a half devices each is three hundred deliveries, but only one call for each gateway.",
+   "dur": 6.818
+  },
+  {
+   "text": "For huge channels, stop writing per member at all. Devices pull the channel's log when someone opens it.",
+   "dur": 6.375
+  },
+  {
+   "text": "Now a gateway crashes, with three hundred thousand sockets.",
+   "dur": 3.37
+  },
+  {
+   "text": "No message is lost: anything not yet delivered is already stored. The phones just reconnect and sync.",
+   "dur": 6.275
+  },
+  {
+   "text": "The danger is that they all reconnect in the same second, swamping the other gateways. That is a reconnect storm.",
+   "dur": 6.54
+  },
+  {
+   "text": "The fix is random backoff. Each phone waits a random time that grows with each attempt, so reconnects spread out.",
+   "dur": 6.873
+  },
+  {
+   "text": "Deploys work the same way: drain a gateway slowly, instead of cutting everyone off at once.",
+   "dur": 5.435
+  },
+  {
+   "text": "Last, online status. It is a key with an expiry, refreshed by heartbeats.",
+   "dur": 4.774
+  },
+  {
+   "text": "If a phone dies, nobody has to announce it. The key simply expires.",
+   "dur": 4.162
+  },
+  {
+   "text": "And don't broadcast it to every contact. Send it only to people who have that chat open right now.",
+   "dur": 5.617
+  },
+  {
+   "text": "Typing indicators are even lighter: never stored, never retried, and they vanish after a few seconds.",
+   "dur": 6.435
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Gateways hold the sockets, and a registry says where each device is.",
+   "dur": 4.007
+  },
+  {
+   "text": "Store the message before sending the tick.",
+   "dur": 2.05
+  },
+  {
+   "text": "Order each conversation with its own sequence numbers.",
+   "dur": 3.115
+  },
+  {
+   "text": "Retry, and dedupe by the client's message id.",
+   "dur": 2.831
+  },
+  {
+   "text": "And remember that sync is the real delivery. Live pushes just make it instant.",
+   "dur": 4.72
+  },
+  {
+   "text": "Now open the message delivery playground in this lesson, and try losing an ack yourself.",
+   "dur": 4.932
+  }
+ ]
+}

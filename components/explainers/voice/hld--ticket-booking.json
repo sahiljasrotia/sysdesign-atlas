@@ -1,0 +1,154 @@
+{
+ "src": "/explainers/hld/ticket-booking/voice.mp3?v=da868b9cab",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a ticket booking system like Ticketmaster, explained from zero in about four minutes.",
+   "dur": 5.486
+  },
+  {
+   "text": "The one rule that can never break: a seat is sold to exactly one person.",
+   "dur": 4.324
+  },
+  {
+   "text": "Most of the time a ticketing site is quiet. Then a big show goes on sale, and ten million fans arrive in the same minute…",
+   "dur": 7.302
+  },
+  {
+   "text": "…for sixty thousand seats. A hundred and sixty people per seat.",
+   "dur": 3.683
+  },
+  {
+   "text": "Sixty thousand writes is nothing. The hard part is that thousands of people aim for the same few good seats in the same second.",
+   "dur": 7.349
+  },
+  {
+   "text": "Here is the naive way. Two fans read seat A twelve at the same moment. Both see it free.",
+   "dur": 5.47
+  },
+  {
+   "text": "Both write held by me. The second write quietly replaces the first, and both go on to pay for one seat.",
+   "dur": 6.6
+  },
+  {
+   "text": "The fix is to make the check and the write a single statement: hold this seat only if it is still free.",
+   "dur": 5.83
+  },
+  {
+   "text": "The database runs it atomically. One row changed means the seat is yours. Zero rows means someone beat you, so show the next best seat.",
+   "dur": 8.797
+  },
+  {
+   "text": "The seat map people look at is a cached hint. Only this statement decides who gets the seat.",
+   "dur": 5.286
+  },
+  {
+   "text": "Every hold carries an expiry, maybe ten minutes.",
+   "dur": 2.963
+  },
+  {
+   "text": "A sweeper releases expired holds every few seconds, and the seat map turns them green again.",
+   "dur": 5.293
+  },
+  {
+   "text": "This matters because most holds are never paid for. Without an expiry, abandoned carts would lock seats forever.",
+   "dur": 6.685
+  },
+  {
+   "text": "And the hold statement can treat an expired hold as free, so nobody waits for the sweeper.",
+   "dur": 4.824
+  },
+  {
+   "text": "Paying is where a seat can still be sold twice. Do it in three steps. First, authorise the card, without taking the money.",
+   "dur": 7.54
+  },
+  {
+   "text": "Second, confirm the seats.",
+   "dur": 1.515
+  },
+  {
+   "text": "Third, capture the money.",
+   "dur": 1.371
+  },
+  {
+   "text": "The confirm is conditional too: mark the seat sold only if my hold is still active.",
+   "dur": 5.056
+  },
+  {
+   "text": "Why? Say payment took eleven minutes. The hold expired at ten, and someone else now holds the seat. The confirm changes nothing.",
+   "dur": 7.793
+  },
+  {
+   "text": "So the authorisation is voided, and the fan is never charged for a seat they didn't get.",
+   "dur": 4.839
+  },
+  {
+   "text": "If ten million browsers hit the booking API at ten o'clock, nothing survives. And errors make people refresh, which makes it worse.",
+   "dur": 8.076
+  },
+  {
+   "text": "So put a virtual waiting room in front, at the CDN edge.",
+   "dur": 3.606
+  },
+  {
+   "text": "It lets fans through at a fixed rate the booking system can handle, say two thousand a minute.",
+   "dur": 4.931
+  },
+  {
+   "text": "Each fan gets a signed queue position, and the edge serves a cheap page that says: you're in line.",
+   "dur": 5.598
+  },
+  {
+   "text": "People who arrive before the start get a random position, so a script that is one millisecond faster gains nothing.",
+   "dur": 6.717
+  },
+  {
+   "text": "And when the show sells out, everyone still waiting is told at once.",
+   "dur": 3.602
+  },
+  {
+   "text": "Last, fairness. Bots try to grab and hold hundreds of seats to resell.",
+   "dur": 4.483
+  },
+  {
+   "text": "So limit tickets per fan, per card and per address.",
+   "dur": 2.999
+  },
+  {
+   "text": "Check the limit inside the same hold statement, so ten parallel requests can't all slip through.",
+   "dur": 5.44
+  },
+  {
+   "text": "And short hold expiries mean any seats they do hoard come back quickly.",
+   "dur": 3.774
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "The seat map is only a hint. One conditional statement decides who gets a seat.",
+   "dur": 4.97
+  },
+  {
+   "text": "Every hold expires, and an expired hold counts as free.",
+   "dur": 3.369
+  },
+  {
+   "text": "Authorise, confirm only if the hold is still yours, then capture.",
+   "dur": 3.897
+  },
+  {
+   "text": "A waiting room lets fans in at a rate the system can handle.",
+   "dur": 3.306
+  },
+  {
+   "text": "And per-fan limits are checked inside the hold itself.",
+   "dur": 2.906
+  },
+  {
+   "text": "Now open the seat contention playground in this lesson, and run the read-then-write race yourself.",
+   "dur": 5.522
+  }
+ ]
+}

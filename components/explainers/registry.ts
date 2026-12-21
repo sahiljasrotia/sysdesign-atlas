@@ -45,4 +45,34 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     load: () => import("./scripts/url-shortener"),
     voice: () => import("./voice/hld--url-shortener.json"),
   },
+  "hld/news-feed": {
+    minutes: 6,
+    load: () => import("./scripts/news-feed"),
+    voice: () => import("./voice/hld--news-feed.json"),
+  },
+  "hld/chat-system": {
+    minutes: 5,
+    load: () => import("./scripts/chat-system"),
+    voice: () => import("./voice/hld--chat-system.json"),
+  },
+  "hld/ride-hailing": {
+    minutes: 4,
+    load: () => import("./scripts/ride-hailing"),
+    voice: () => import("./voice/hld--ride-hailing.json"),
+  },
+  "hld/ticket-booking": {
+    minutes: 4,
+    load: () => import("./scripts/ticket-booking"),
+    voice: () => import("./voice/hld--ticket-booking.json"),
+  },
+  "hld/typeahead": {
+    minutes: 4,
+    load: () => import("./scripts/typeahead"),
+    voice: () => import("./voice/hld--typeahead.json"),
+  },
+  "hld/notification-system": {
+    minutes: 4,
+    load: () => import("./scripts/notification-system"),
+    voice: () => import("./voice/hld--notification-system.json"),
+  },
 };

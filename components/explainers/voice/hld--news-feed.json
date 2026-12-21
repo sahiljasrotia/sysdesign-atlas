@@ -1,0 +1,198 @@
+{
+ "src": "/explainers/hld/news-feed/voice.mp3?v=dcf6a61054",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a news feed, explained from zero in about six minutes.",
+   "dur": 3.898
+  },
+  {
+   "text": "One post has to reach every follower's feed within seconds, and the feed has to open in under two hundred milliseconds.",
+   "dur": 6.833
+  },
+  {
+   "text": "Some numbers. Five hundred million daily users open their feed about ten times a day: sixty thousand reads a second.",
+   "dur": 7.152
+  },
+  {
+   "text": "They write about twelve hundred posts a second.",
+   "dur": 2.311
+  },
+  {
+   "text": "But each author has about two hundred followers.",
+   "dur": 2.571
+  },
+  {
+   "text": "So copying every post into every follower's feed means two hundred and thirty thousand feed writes a second.",
+   "dur": 6.325
+  },
+  {
+   "text": "Reads outnumber posts fifty to one, so doing work at post time pays off…",
+   "dur": 4.326
+  },
+  {
+   "text": "…right up until one celebrity with fifty million followers posts once.",
+   "dur": 4.165
+  },
+  {
+   "text": "The first approach is **fan-out on write**, also called push. The post service saves the post, then publishes an event to Kafka.",
+   "dur": 7.787
+  },
+  {
+   "text": "A fan-out worker picks up the event and pages through the author's followers, a thousand at a time.",
+   "dur": 5.626
+  },
+  {
+   "text": "For each follower it adds the post id to that follower's feed: a sorted set in Redis, scored by time.",
+   "dur": 6.537
+  },
+  {
+   "text": "And it trims each feed to the newest eight hundred entries, so feeds never grow forever.",
+   "dur": 4.774
+  },
+  {
+   "text": "Now opening the feed is a single call that reads the top twenty ids. That is why push gives the fastest reads.",
+   "dur": 7.009
+  },
+  {
+   "text": "The cost: one write per follower, whether or not that follower ever opens the app.",
+   "dur": 4.706
+  },
+  {
+   "text": "The opposite is **fan-out on read**, or pull. Posting is just one append to the author's own timeline.",
+   "dur": 6.349
+  },
+  {
+   "text": "When you open the feed, the server fetches the latest posts from everyone you follow, say three hundred accounts, and merges them.",
+   "dur": 7.277
+  },
+  {
+   "text": "Writes are cheap and feeds are always fresh. But every read makes three hundred calls.",
+   "dur": 4.856
+  },
+  {
+   "text": "And a read is only as fast as its slowest call. If each call is slow one time in two hundred, seventy-eight percent of reads hit at least one slow call.",
+   "dur": 9.575
+  },
+  {
+   "text": "So pull alone is too slow for a big social network.",
+   "dur": 3.035
+  },
+  {
+   "text": "Here is the problem with pure push. One celebrity post puts fifty million writes in the fan-out queue, and every normal post waits behind them.",
+   "dur": 8.515
+  },
+  {
+   "text": "So big systems use a **hybrid**. Normal authors are pushed. Celebrities are pulled: when you open your feed, the few celebrities you follow are fetched and merged in.",
+   "dur": 9.988
+  },
+  {
+   "text": "That is about twenty calls, not three hundred, and the giant fan-out jobs disappear.",
+   "dur": 5.168
+  },
+  {
+   "text": "Also skip pushing to followers who haven't opened the app in a month. When they come back, build their feed once by pull.",
+   "dur": 6.728
+  },
+  {
+   "text": "What exactly does the feed cache hold? Just post ids and scores.",
+   "dur": 3.948
+  },
+  {
+   "text": "That is about thirteen kilobytes per user. Three hundred million active users fit in about four terabytes of memory across a Redis cluster.",
+   "dur": 8.661
+  },
+  {
+   "text": "Ids only means editing or deleting a post rewrites nothing. You don't touch fifty million feeds.",
+   "dur": 5.974
+  },
+  {
+   "text": "At read time, the server **hydrates** the ids: one batched fetch for the posts, their authors and their counts, dropping anything deleted or blocked.",
+   "dur": 8.793
+  },
+  {
+   "text": "And the cache is only a speed layer. If a feed is missing, it is rebuilt by pull from the posts and the follow graph.",
+   "dur": 6.837
+  },
+  {
+   "text": "Paging through a live feed needs care. With offsets, page two is items twenty to thirty-nine.",
+   "dur": 5.949
+  },
+  {
+   "text": "But if three new posts arrive while you read page one, everything shifts down by three, and page two repeats posts you already saw.",
+   "dur": 7.514
+  },
+  {
+   "text": "Instead, use a **cursor**: the score and id of the last item you were shown. Page two is everything after that point.",
+   "dur": 7.189
+  },
+  {
+   "text": "New posts at the top can't shift it.",
+   "dur": 1.877
+  },
+  {
+   "text": "New posts that arrived meanwhile show up as a little pill at the top: three new posts.",
+   "dur": 4.919
+  },
+  {
+   "text": "Most feeds today are ranked. It works like a funnel. Start with about a thousand candidates: pushed posts, celebrity posts and recommendations.",
+   "dur": 8.656
+  },
+  {
+   "text": "A cheap model prunes them to about two hundred.",
+   "dur": 2.443
+  },
+  {
+   "text": "A heavier model predicts, for each one, how likely you are to like, comment, share, or hide it, and combines those into a score.",
+   "dur": 7.431
+  },
+  {
+   "text": "Then rules shape the page: no long runs from one author, and room for ads.",
+   "dur": 4.526
+  },
+  {
+   "text": "Give it a deadline. If ranking is late, show the candidates in time order. A plain feed beats a spinner.",
+   "dur": 6.264
+  },
+  {
+   "text": "Finally, failures. A fan-out worker crashes halfway through a follower list. The event is replayed, and adding the same id to a sorted set twice changes nothing, so nobody sees a duplicate.",
+   "dur": 12.479
+  },
+  {
+   "text": "A Redis shard dies, and those users' feeds are empty. Rebuild each one by pull the next time it is read, instead of rebuilding everyone at once.",
+   "dur": 8.86
+  },
+  {
+   "text": "And a hot key: a celebrity posts, and millions of readers fetch the same timeline. Replicate it, keep it in each server's memory for a second, and merge identical requests.",
+   "dur": 10.816
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Push posts into followers' feeds, so opening the feed is one call.",
+   "dur": 3.868
+  },
+  {
+   "text": "Pull celebrity posts at read time, and skip users who are inactive.",
+   "dur": 3.962
+  },
+  {
+   "text": "Cache only ids, about thirteen kilobytes a user, and hydrate them on read.",
+   "dur": 4.73
+  },
+  {
+   "text": "Page with cursors, not offsets.",
+   "dur": 1.999
+  },
+  {
+   "text": "And rank with a funnel that has a deadline and falls back to time order.",
+   "dur": 3.955
+  },
+  {
+   "text": "Now open the feed playground in this lesson, and switch from pure push to the hybrid yourself.",
+   "dur": 5.218
+  }
+ ]
+}

@@ -1,0 +1,174 @@
+{
+ "src": "/explainers/hld/notification-system/voice.mp3?v=cc000b9409",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a notification system for push, email and text messages, explained from zero in about four minutes.",
+   "dur": 7.134
+  },
+  {
+   "text": "A login code must arrive in seconds, even while a hundred-million-message campaign is going out.",
+   "dur": 5.931
+  },
+  {
+   "text": "There are three kinds of traffic. Transactional: login codes and receipts. They are urgent.",
+   "dur": 5.482
+  },
+  {
+   "text": "Social: likes and comments. They should arrive soon.",
+   "dur": 2.871
+  },
+  {
+   "text": "And campaigns: a hundred million messages in an hour, which can wait.",
+   "dur": 4.178
+  },
+  {
+   "text": "On top of that, every provider limits how fast you can send, and every provider sometimes fails.",
+   "dur": 5.795
+  },
+  {
+   "text": "Here is the pipeline. A service calls the API, which saves the request and answers right away.",
+   "dur": 6.021
+  },
+  {
+   "text": "A router checks the user's preferences: which channels they allow, and whether it is quiet hours where they live.",
+   "dur": 6.352
+  },
+  {
+   "text": "Each message goes onto a lane for its channel and priority.",
+   "dur": 3.222
+  },
+  {
+   "text": "Channel workers take a token from the provider's rate limiter and send.",
+   "dur": 4
+  },
+  {
+   "text": "And provider receipts flow back: delivered, bounced, or invalid device.",
+   "dur": 4.456
+  },
+  {
+   "text": "The API never waits on a provider. It stores the request, queues it, and returns.",
+   "dur": 5.087
+  },
+  {
+   "text": "With one shared queue, a promotional blast of two million texts goes in at ten o'clock.",
+   "dur": 4.917
+  },
+  {
+   "text": "At ten past, someone requests a login code.",
+   "dur": 2.718
+  },
+  {
+   "text": "It sits behind the whole campaign. At a thousand texts a second, that is half an hour, and the user can't log in.",
+   "dur": 6.719
+  },
+  {
+   "text": "So give each priority its own lane and its own workers. A backlog in one can't block another.",
+   "dur": 5.865
+  },
+  {
+   "text": "And if the lanes share a provider's limit, reserve part of it for urgent traffic.",
+   "dur": 4.478
+  },
+  {
+   "text": "Alert on the age of the oldest message in each lane. Fifty thousand queued likes is fine. One login code waiting ten seconds is an incident.",
+   "dur": 8.817
+  },
+  {
+   "text": "Every provider gets a token bucket on our side, sized to its limit. Workers wait for a token instead of sending and hoping.",
+   "dur": 7.822
+  },
+  {
+   "text": "Sort errors. Timeouts, server errors and four twenty nines are worth retrying.",
+   "dur": 4.764
+  },
+  {
+   "text": "An invalid number or a dead device is not. Fix the data instead.",
+   "dur": 4.114
+  },
+  {
+   "text": "Retry with growing, randomised waits, and after a few attempts, move the message to a dead-letter queue and alert someone.",
+   "dur": 7.408
+  },
+  {
+   "text": "When a provider is down, a circuit breaker opens after too many failures, and traffic fails over to a second provider.",
+   "dur": 7.072
+  },
+  {
+   "text": "After a cool-down, a few probe messages test the first provider, and if they succeed, traffic moves back.",
+   "dur": 6.329
+  },
+  {
+   "text": "Duplicates come from three places. The calling service retries after a timeout…",
+   "dur": 4.71
+  },
+  {
+   "text": "…so the API takes an idempotency key, and a repeat returns the original notification.",
+   "dur": 5.421
+  },
+  {
+   "text": "The queue redelivers after a worker crash…",
+   "dur": 2.296
+  },
+  {
+   "text": "…so a worker first claims the message with a conditional update, and the second worker finds it already taken.",
+   "dur": 5.894
+  },
+  {
+   "text": "And a worker can crash right after the provider sent it…",
+   "dur": 2.96
+  },
+  {
+   "text": "…so pass our notification id to the provider as its idempotency key, where the provider supports one.",
+   "dur": 6.166
+  },
+  {
+   "text": "Where it doesn't, a rare duplicate is better than a lost login code.",
+   "dur": 3.757
+  },
+  {
+   "text": "Finally, respect the user. Check opt-outs at send time. Someone who unsubscribed at nine fifty-nine must not get the ten o'clock blast.",
+   "dur": 8.782
+  },
+  {
+   "text": "Hold non-urgent messages during quiet hours, in the user's own timezone. Login codes go straight through.",
+   "dur": 6.874
+  },
+  {
+   "text": "Collapse bursts. Three hundred likes on a viral post become one push now, and one summary later.",
+   "dur": 5.83
+  },
+  {
+   "text": "And pace campaigns deliberately, with a kill switch the workers check before every send. A broken link stops within seconds, not after two million messages.",
+   "dur": 9.838
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "The API answers at once, and a pipeline does the sending.",
+   "dur": 3.472
+  },
+  {
+   "text": "Give each priority its own lane, so login codes never wait.",
+   "dur": 3.774
+  },
+  {
+   "text": "Respect provider limits, retry with random backoff, and fail over with a circuit breaker.",
+   "dur": 5.204
+  },
+  {
+   "text": "Stop duplicates at the API, the queue, and the provider.",
+   "dur": 3.454
+  },
+  {
+   "text": "And check opt-outs at send time, with a kill switch for campaigns.",
+   "dur": 3.644
+  },
+  {
+   "text": "Now open the notifications playground in this lesson, and launch a campaign with one shared queue.",
+   "dur": 5.475
+  }
+ ]
+}
