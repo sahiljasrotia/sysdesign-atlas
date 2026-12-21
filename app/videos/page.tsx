@@ -1,0 +1,54 @@
+import Link from "next/link";
+import { allTopics, topicKey } from "@/data/tracks";
+import { EXPLAINERS } from "@/components/explainers/registry";
+
+export const metadata = {
+  title: "Animated videos · SysDesign Atlas",
+  description: "System design lessons explained from zero with animation, a voice-over and subtitles. Every chapter is marked on the timeline.",
+};
+
+export default function VideosPage() {
+  const list = allTopics.filter((t) => EXPLAINERS[topicKey(t.trackId, t.slug)]);
+  const minutes = list.reduce((n, t) => n + EXPLAINERS[topicKey(t.trackId, t.slug)].minutes, 0);
+  return (
+    <>
+      <div className="crumbs">
+        <Link href="/">Home</Link> / Videos
+      </div>
+      <section className="track-hero" data-track="hld">
+        <span className="icon-tile">🎬</span>
+        <h1>Animated videos</h1>
+        <p className="lead">
+          Lessons explained from zero with animation, a voice-over and subtitles. Pause any time; every chapter is marked on the
+          timeline.
+        </p>
+        <p className="small muted">
+          {list.length} of {allTopics.length} lessons have a video so far · {minutes} minutes in total. More are on the way.
+        </p>
+      </section>
+      <ul className="video-grid">
+        {list.map((t) => {
+          const v = EXPLAINERS[topicKey(t.trackId, t.slug)];
+          const href = `/${t.trackId}/${t.slug}#video`;
+          return (
+            <li key={href} className="video-card" data-track={t.trackId}>
+              <Link href={href} className="video-thumb" aria-label={`Watch ${t.title}`}>
+                <span className="video-play" aria-hidden>
+                  ▶
+                </span>
+                <span className="video-len">{v.minutes} min</span>
+              </Link>
+              <div className="video-body">
+                <span className="small muted">{t.trackShort}</span>
+                <h2>
+                  <Link href={href}>{t.title}</Link>
+                </h2>
+                <p className="small muted">{t.summary}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}

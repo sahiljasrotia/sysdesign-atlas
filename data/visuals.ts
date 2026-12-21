@@ -1481,6 +1481,92 @@ Object.assign(visuals, {
   },
 } as Record<string, VizSpec>);
 
+/* ───────────── Storage internals ───────────── */
+Object.assign(visuals, {
+  "deep-dives/storage-engines": {
+    nodes: [
+      "app|Writes & reads|client|0,1|",
+      "wal|Write-ahead log|queue|1,0|Append + fsync (group commit) before ack",
+      "bp|Buffer pool|cache|1,1|B-tree pages cached in memory",
+      "bt|B-tree pages|db|2,1|Root → inner → leaf, updated in place",
+      "ckpt|Checkpoint|worker|2,0|Writes dirty pages back",
+      "mem|Memtable|cache|1,2|Sorted, in RAM (64 MB)",
+      "l0|L0 SSTables|db|2,2|Flushed memtables; may overlap",
+      "comp|Compaction|worker|3,2|Merges runs, drops old versions and tombstones",
+      "ln|L1…Ln SSTables|db|3,3|Sorted, non-overlapping per level",
+      "bloom|Bloom filters + block cache|state|2,3|Skip files that can't hold the key",
+    ],
+    edges: ["app>wal|1. log", "app>bp|B-tree", "bp>bt", "ckpt~>bt|write pages", "app>mem|LSM", "mem>l0|flush", "l0>comp", "comp>ln", "app>bloom|LSM read", "bloom>ln"],
+    flows: [
+      { name: "B-tree write", path: "app>bp>bt" },
+      { name: "LSM write", path: "app>mem>l0>comp>ln" },
+      { name: "LSM read", path: "app>bloom>ln" },
+    ],
+    focus: ["app wal bt mem", "bt bp", "bp bt ckpt wal", "wal ckpt", "app mem l0 wal", "bloom l0 ln mem", "comp l0 ln", "l0 comp", "bt ln comp", "bt ln"],
+    simFor: [2, 5, 6, 7, 8],
+    compareFor: [9],
+  },
+  "deep-dives/mvcc-isolation": {
+    nodes: [
+      "t1|T1: report (snapshot at xid 100)|client|0,0|Keeps reading the old version",
+      "t2|T2: update (xid 101)|client|0,2|Creates a new version",
+      "snap|Snapshot / read view|state|1,0|Which commits are visible",
+      "locks|Row locks / SSI tracking|lock|1,2|Writers conflict; serializable aborts",
+      "v1|Row v1 (xmin 95, xmax 101)|db|2,0|Still visible to T1",
+      "v2|Row v2 (xmin 101)|db|2,2|Visible once T2 commits",
+      "undo|Undo log (InnoDB, Oracle)|queue|3,1|Old versions rebuilt on demand",
+      "vac|VACUUM / purge|worker|3,0|Removes versions no snapshot needs",
+      "long|Long transaction|monitor|3,2|Holds back cleanup for everyone",
+    ],
+    edges: ["t1>snap", "snap>v1|visible", "t2>locks", "locks>v2|new version", "v2~>undo|InnoDB: old copy", "vac~>v1|remove when dead", "long~>vac|blocks"],
+    flows: [
+      { name: "Snapshot read", path: "t1>snap>v1" },
+      { name: "Update", path: "t2>locks>v2" },
+    ],
+    focus: ["t1 t2 snap", "t1 t2 v1 v2", "snap t1", "v1 v2 snap", "undo v2", "t1 t2 locks", "locks", "locks t2 v2", "vac long v1", "snap locks"],
+    simFor: [1, 2, 5, 6, 7],
+  },
+  "deep-dives/indexing-query-planning": {
+    nodes: [
+      "sql|SQL query|client|0,1|",
+      "parse|Parser + rewriter|step|1,1|",
+      "stats|Statistics|state|2,0|Row counts, common values, histograms, correlation",
+      "plan|Planner|service|2,1|Costs every candidate plan, picks the cheapest estimate",
+      "exec|Executor|service|3,1|Runs the chosen plan",
+      "idx|B-tree index|db|4,0|(user_id, created_at) INCLUDE (total)",
+      "heap|Table (heap)|db|4,2|Rows in insert order",
+      "explain|EXPLAIN ANALYZE|monitor|3,2|Estimated vs actual rows",
+    ],
+    edges: ["sql>parse", "parse>plan", "stats>plan|estimates", "plan>exec|cheapest plan", "exec>idx|index scan", "idx>heap|heap fetch", "exec>heap|seq scan", "exec~>explain"],
+    flows: [
+      { name: "Index scan", path: "sql>parse>plan>exec>idx>heap" },
+      { name: "Seq scan", path: "sql>parse>plan>exec>heap" },
+    ],
+    focus: ["idx heap", "idx", "idx heap exec", "plan heap idx stats", "sql idx", "idx", "plan stats", "explain stats plan", "idx exec", "idx heap"],
+    simFor: [1, 2, 3, 4, 6, 7, 8, 9],
+  },
+  "deep-dives/log-structured-storage": {
+    nodes: [
+      "c|put / get / delete|client|0,1|",
+      "kd|Keydir (hash in RAM)|cache|1,0|key → file, offset, size",
+      "act|Active data file|db|1,2|Append-only",
+      "boot|Restart|step|2,0|Rebuild the keydir",
+      "old|Immutable data files|db|2,2|Closed when full",
+      "hint|Hint files|state|3,1|Keys + positions for fast restarts",
+      "mg|Merge|worker|3,2|Keeps only live entries",
+      "lsm|Sorted segments → LSM tree|service|3,0|Sort the log, index sparsely",
+    ],
+    edges: ["c>act|append", "c>kd|lookup", "kd>old|1 read", "act>old|rotate", "old>mg", "mg>hint", "hint~>boot", "boot>kd", "old~>lsm|sort segments"],
+    flows: [
+      { name: "Write", path: "c>act>old" },
+      { name: "Read", path: "c>kd>old" },
+      { name: "Restart", path: "hint>boot>kd" },
+    ],
+    focus: ["c act kd", "act old kd", "c kd old", "act kd", "mg old hint", "boot hint kd", "kd", "lsm old", "act lsm", "kd act lsm"],
+    simFor: [2, 3, 4, 6],
+  },
+} as Record<string, VizSpec>);
+
 /** Interactive simulators keyed by "trackId/slug". */
 export const widgets: Record<string, string> = {
   "fundamentals/back-of-envelope": "estimate",
@@ -1553,6 +1639,10 @@ export const widgets: Record<string, string> = {
   "case-studies/stripe-idempotency": "pay-pg",
   "case-studies/discord-messages": "cassandra-pg",
   "case-studies/dynamo-paper": "cassandra-pg",
+  "deep-dives/storage-engines": "engine-pg",
+  "deep-dives/mvcc-isolation": "postgres-pg",
+  "deep-dives/indexing-query-planning": "planner-pg",
+  "deep-dives/log-structured-storage": "engine-pg",
 };
 
 /** Side-by-side comparison visuals keyed by "trackId/slug" (WIDGETS ids). */
@@ -1560,6 +1650,7 @@ export const compares: Record<string, string> = {
   "fundamentals/load-balancing-networking": "cmp-l4l7",
   "fundamentals/caching": "cmp-cache",
   "fundamentals/databases-storage": "cmp-storage",
+  "deep-dives/storage-engines": "cmp-storage",
   "fundamentals/messaging-streaming": "cmp-queue-log",
   "fundamentals/api-design": "cmp-api",
   "hld/news-feed": "cmp-fanout",

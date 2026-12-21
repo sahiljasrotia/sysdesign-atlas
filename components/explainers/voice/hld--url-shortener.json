@@ -1,0 +1,238 @@
+{
+ "src": "/explainers/hld/url-shortener/voice.mp3?v=128f647184",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a URL shortener, explained from zero in about six minutes.",
+   "dur": 4.523
+  },
+  {
+   "text": "It looks like a toy problem. The interesting part is making short codes that never collide, on many servers in many regions.",
+   "dur": 7.487
+  },
+  {
+   "text": "A shortener turns a long, ugly link into a short one, like this.",
+   "dur": 3.682
+  },
+  {
+   "text": "The short part is the **code**: seven letters and digits.",
+   "dur": 3.088
+  },
+  {
+   "text": "When someone opens the short link, the service looks up the code and answers with a **redirect** to the long URL.",
+   "dur": 6.343
+  },
+  {
+   "text": "So it has two jobs: create codes, and redirect fast. Redirects outnumber creates about a hundred to one.",
+   "dur": 6.515
+  },
+  {
+   "text": "Some numbers first. A hundred million new links a month is about **40 creates a second**.",
+   "dur": 5.152
+  },
+  {
+   "text": "At a hundred reads per write, that is **4,000 redirects a second**, and ten times more when a link goes viral.",
+   "dur": 6.331
+  },
+  {
+   "text": "Five years of links at about 500 bytes each is only **3 terabytes**.",
+   "dur": 4.432
+  },
+  {
+   "text": "Codes use 62 symbols: digits, lower case and upper case. Seven characters give about **3.5 trillion** codes.",
+   "dur": 7.89
+  },
+  {
+   "text": "So storage is easy. The real work is unique codes across many servers, and a fast read path.",
+   "dur": 6.197
+  },
+  {
+   "text": "First idea: hash the long URL and keep the first seven characters.",
+   "dur": 4.377
+  },
+  {
+   "text": "But a hash cut that short clashes. Two different URLs can land on the same code; at six billion links you would expect millions of clashes.",
+   "dur": 8.925
+  },
+  {
+   "text": "Second idea: pick a random code, and check whether it is already taken.",
+   "dur": 4.182
+  },
+  {
+   "text": "That works, but every insert needs a lookup, and retries grow as the space fills up.",
+   "dur": 4.783
+  },
+  {
+   "text": "A better plan is to make collisions **impossible**, not just unlikely. Start from a unique number.",
+   "dur": 5.747
+  },
+  {
+   "text": "The usual answer is **counter ranges**. One small, strongly consistent **allocator** keeps a single number: the next free ID.",
+   "dur": 7.579
+  },
+  {
+   "text": "When an API server starts, it leases a **block** of ten thousand IDs. The allocator moves its number forward before it hands the block out.",
+   "dur": 8.217
+  },
+  {
+   "text": "The next server gets the next block, and so on. Blocks never overlap.",
+   "dur": 4.074
+  },
+  {
+   "text": "Now creating a link is just `next++` in memory. No network call, and no lock shared with other servers.",
+   "dur": 6.646
+  },
+  {
+   "text": "When a block is 80 percent used, the server quietly leases the next one in the background, so no request ever waits.",
+   "dur": 6.844
+  },
+  {
+   "text": "With twenty servers, the allocator gets a call only every few minutes.",
+   "dur": 4.024
+  },
+  {
+   "text": "What happens if a server crashes halfway through its block?",
+   "dur": 2.949
+  },
+  {
+   "text": "The IDs it never used are lost. And that is fine.",
+   "dur": 2.963
+  },
+  {
+   "text": "We never return or reuse them. They just become a **gap** in the sequence.",
+   "dur": 4.111
+  },
+  {
+   "text": "Even a thousand crashes waste only ten million codes, a tiny slice of three and a half trillion.",
+   "dur": 5.997
+  },
+  {
+   "text": "Gaps are free. Duplicates are not.",
+   "dur": 2.218
+  },
+  {
+   "text": "Now run it in three regions. One allocator on the other side of an ocean would put a slow, risky call on every write.",
+   "dur": 7.34
+  },
+  {
+   "text": "So use two levels. A global coordinator hands each region a big **super-range**: say a hundred million IDs.",
+   "dur": 7.202
+  },
+  {
+   "text": "Each region runs its own allocator, which cuts its super-range into the same ten-thousand blocks for its local servers.",
+   "dur": 6.891
+  },
+  {
+   "text": "At normal traffic a region takes about eleven weeks to use a hundred million IDs, and it asks for the next one early.",
+   "dur": 7.165
+  },
+  {
+   "text": "So even if the coordinator is unreachable for weeks, every region keeps creating links.",
+   "dur": 5.227
+  },
+  {
+   "text": "Each new link now has a unique number. Next, turn it into a short code.",
+   "dur": 4.253
+  },
+  {
+   "text": "First, shuffle it with a **keyed permutation**: a small cipher that maps every number to a different number in the same range.",
+   "dur": 7.069
+  },
+  {
+   "text": "Then write the result in **base62**. Seven characters cover every number below 62 to the power of 7.",
+   "dur": 7.31
+  },
+  {
+   "text": "Why shuffle? Plain counters give codes that differ only in the last letter, so anyone could walk through every link.",
+   "dur": 6.708
+  },
+  {
+   "text": "And because a permutation is one-to-one, two different IDs can never produce the same code.",
+   "dur": 5.026
+  },
+  {
+   "text": "That is why a hash is the wrong tool here: hashes are many-to-one, and they bring collisions back.",
+   "dur": 5.541
+  },
+  {
+   "text": "Even so, every insert uses **put if absent**: write the code only if it does not exist yet.",
+   "dur": 5.693
+  },
+  {
+   "text": "For generated codes it should never fail. If it ever does, a bug turns into a retry instead of overwriting someone else's link.",
+   "dur": 7.85
+  },
+  {
+   "text": "It also protects **custom aliases**. A user may grab a code that the counter produces later; the server simply skips to the next ID.",
+   "dur": 8.343
+  },
+  {
+   "text": "Alert on any conflict from a generated code. The expected number is zero.",
+   "dur": 4.63
+  },
+  {
+   "text": "Now the hot path: redirects. A request goes to the CDN first, then the regional API, then Redis, then the key-value store.",
+   "dur": 8.343
+  },
+  {
+   "text": "Codes never change, so they cache perfectly. Most redirects end at the edge, and nearly all the rest end in Redis.",
+   "dur": 7.156
+  },
+  {
+   "text": "Answer with a **302**, a temporary redirect, so every click still reaches you and a bad link can be switched off.",
+   "dur": 6.784
+  },
+  {
+   "text": "A **301** is cached by browsers forever. You lose the clicks, and you can never take the link back for those visitors.",
+   "dur": 6.74
+  },
+  {
+   "text": "Unknown codes are cached for a few seconds too, so bots guessing codes cannot hammer the database.",
+   "dur": 5.907
+  },
+  {
+   "text": "Every redirect also sends a click event to Kafka, after the response has gone out, so it never slows the redirect down.",
+   "dur": 7.22
+  },
+  {
+   "text": "A stream job counts clicks per code per minute, and a column store serves the owner's dashboard.",
+   "dur": 5.279
+  },
+  {
+   "text": "New links are checked against malware and phishing lists. A flagged link is disabled and purged from the cache.",
+   "dur": 6.442
+  },
+  {
+   "text": "And creates are rate-limited per user, per API key and per IP address.",
+   "dur": 4.668
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Unique numbers come from counter blocks, leased into each server's memory.",
+   "dur": 4.232
+  },
+  {
+   "text": "Each region gets its own super-range, so no create has to cross an ocean.",
+   "dur": 4.27
+  },
+  {
+   "text": "A keyed shuffle and base62 turn each number into a seven-character code that nobody can guess.",
+   "dur": 6.692
+  },
+  {
+   "text": "Put if absent is the safety net, and a crashed block becomes a gap, never a duplicate.",
+   "dur": 5.243
+  },
+  {
+   "text": "Redirects go CDN, Redis, then the store, answered with a 302, while clicks flow to analytics in the background.",
+   "dur": 7.366
+  },
+  {
+   "text": "Now walk through the lesson steps, and explain each part out loud as if you were in the interview.",
+   "dur": 5.155
+  }
+ ]
+}

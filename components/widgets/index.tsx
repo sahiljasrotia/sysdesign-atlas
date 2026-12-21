@@ -43,6 +43,8 @@ import { MonitorPlayground } from "../playground/Monitor";
 import { SchemaPlayground } from "../playground/Schema";
 import { ReshardPlayground } from "../playground/Reshard";
 import { StranglerPlayground } from "../playground/Strangler";
+import { EnginePlayground } from "../playground/Engine";
+import { PlannerPlayground } from "../playground/Planner";
 import { SqlToMongo } from "./sqlToMongo";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
@@ -114,4 +116,6 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "schema-pg": { label: "Schema change playground", C: SchemaPlayground },
   "reshard-pg": { label: "Resharding playground", C: ReshardPlayground },
   "strangler-pg": { label: "Service extraction playground", C: StranglerPlayground },
+  "engine-pg": { label: "Storage engine playground", C: EnginePlayground },
+  "planner-pg": { label: "Query planner playground", C: PlannerPlayground },
 };

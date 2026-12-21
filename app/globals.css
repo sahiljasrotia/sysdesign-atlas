@@ -260,3 +260,7 @@ tr:last-child td { border-bottom: 0; }
   .topbar-inner { gap: 10px; }
   .brand span:last-child { display: none; }
 }
+
+/* Animated video button in the lesson header */
+.video-btn { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--accent-soft); color: var(--accent-ink); }
+.visual { scroll-margin-top: 84px; }

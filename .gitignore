@@ -8,3 +8,7 @@ next-env.d.ts
 
 .vercel
 launch-kit/
+
+# voice-over scratch files (scripts/voice-explainer.mts)
+exports/
+.kokoro/

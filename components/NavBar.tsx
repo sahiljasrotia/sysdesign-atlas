@@ -23,6 +23,7 @@ export function NavBar({ tracks }: { tracks: NavTrack[] }) {
           <Link href="/roadmaps" className={isActive("/roadmaps") ? "is-active" : ""}>Roadmaps</Link>
           <Link href="/practice" className={isActive("/practice") ? "is-active" : ""}>Practice</Link>
           <Link href="/glossary" className={isActive("/glossary") ? "is-active" : ""}>Glossary</Link>
+          <Link href="/videos" className={isActive("/videos") ? "is-active" : ""}>Videos</Link>
         </nav>
         <ThemeToggle />
       </div>

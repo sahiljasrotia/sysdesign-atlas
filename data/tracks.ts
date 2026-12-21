@@ -6,6 +6,7 @@ import { aiSystemDesign, aiFundamentals } from "./ai";
 import { deepDives } from "./deepdives";
 import { patterns } from "./patterns";
 import { caseStudies } from "./casestudies";
+import { storageInternals } from "./storage";
 
 export const tracks: Track[] = [
   {
@@ -30,7 +31,7 @@ export const tracks: Track[] = [
     short: "Deep Dives",
     icon: "🔬",
     blurb: "Kafka, Redis, Cassandra, Postgres and more, each with a full playground where you break things and watch what happens.",
-    topics: deepDives,
+    topics: [...deepDives, ...storageInternals],
   },
   {
     id: "patterns",

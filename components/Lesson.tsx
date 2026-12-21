@@ -1,13 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Topic, VizSpec } from "@/lib/types";
 import { Inline } from "./Inline";
 import { useProgress } from "./Progress";
 import { ArchDiagram } from "./ArchDiagram";
 import { WIDGETS } from "./widgets";
 import { VisualBoundary } from "./VisualBoundary";
+import { EXPLAINERS } from "./explainers/registry";
+
+// the video player and its script load only when someone opens the Video tab
+const ExplainerView = dynamic(() => import("./explainers/ExplainerView"), {
+  ssr: false,
+  loading: () => <p className="muted">Loading video…</p>,
+});
 
 type Step =
   | { kind: "intro"; label: string; tag: string }
@@ -31,7 +39,7 @@ interface Props {
   hasGuide?: boolean;
 }
 
-type Tab = "arch" | "sim" | "cmp" | "code" | "map";
+type Tab = "arch" | "video" | "sim" | "cmp" | "code" | "map";
 
 function buildSteps(t: Topic): Step[] {
   const s: Step[] = [{ kind: "intro", label: "Overview", tag: "Overview" }];
@@ -45,14 +53,19 @@ function buildSteps(t: Topic): Step[] {
 export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, prev, next, viz, widget, compare, hasGuide }: Props) {
   const W = widget ? WIDGETS[widget] : undefined;
   const C = compare ? WIDGETS[compare] : undefined;
+  const video = EXPLAINERS[progressId];
   const tabs: { id: Tab; label: string }[] = [
     ...(viz ? [{ id: "arch" as Tab, label: "🗺 Architecture" }] : []),
+    ...(video ? [{ id: "video" as Tab, label: `🎬 Video (${video.minutes} min)` }] : []),
     ...(W ? [{ id: "sim" as Tab, label: `🎛 ${W.label}` }] : []),
     ...(C ? [{ id: "cmp" as Tab, label: `⚖ ${C.label}` }] : []),
     ...(topic.code ? [{ id: "code" as Tab, label: `</> Code` }] : []),
     { id: "map" as Tab, label: "☰ Lesson map" },
   ];
   const [tab, setTab] = useState<Tab>(tabs[0].id);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const visualRef = useRef<HTMLElement>(null);
   // Full playgrounds need the whole width; other lessons can opt in with the expand button
   const [wide, setWide] = useState<boolean>(!!widget?.endsWith("-pg"));
   const steps = useMemo(() => buildSteps(topic), [topic]);
@@ -64,7 +77,17 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
   useEffect(() => {
     const m = window.location.hash.match(/step-(\d+)/);
     if (m) setI(Math.min(steps.length - 1, Math.max(0, Number(m[1]) - 1)));
-  }, [steps.length]);
+    if (video && window.location.hash === "#video") {
+      setTab("video");
+      setWide(true);
+    }
+  }, [steps.length, video]);
+
+  const openVideo = () => {
+    setTab("video");
+    setWide(true);
+    requestAnimationFrame(() => visualRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   const go = useCallback(
     (n: number) => {
@@ -90,6 +113,8 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
   // Switch between diagram and simulator to match the current step, when the lesson says which fits better
   useEffect(() => {
     if (!viz || (!viz.simFor && !viz.compareFor)) return;
+    // never pull someone out of a video they are watching
+    if (tabRef.current === "video") return;
     const s = steps[i];
     if (s.kind !== "section") return;
     if (C && viz.compareFor?.includes(s.si)) setTab("cmp");
@@ -112,11 +137,16 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
             </div>
           </div>
         </div>
+        {video && (
+          <button type="button" className="btn video-btn" onClick={openVideo}>
+            🎬 Watch the {video.minutes}-minute animated video
+          </button>
+        )}
       </div>
 
       <div className="lesson-grid">
         {/* Visual panel */}
-        <section className="panel visual">
+        <section className="panel visual" ref={visualRef}>
           <div className="vis-tabs" role="tablist">
             {tabs.length > 1 &&
               tabs.map((t) => (
@@ -131,6 +161,10 @@ export function Lesson({ topic, progressId, trackShort, lessonNo, lessonCount, p
           {tab === "arch" && viz ? (
             <VisualBoundary resetKey={`arch-${i}`}>
               <ArchDiagram spec={viz} focus={step.kind === "section" ? viz.focus?.[step.si] ?? null : null} />
+            </VisualBoundary>
+          ) : tab === "video" && video ? (
+            <VisualBoundary resetKey="video">
+              <ExplainerView id={progressId} />
             </VisualBoundary>
           ) : tab === "sim" && W ? (
             <VisualBoundary resetKey="sim">

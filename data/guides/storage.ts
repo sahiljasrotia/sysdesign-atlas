@@ -1,0 +1,226 @@
+import { Guide } from "@/lib/types";
+
+export const storageGuides: Record<string, Guide> = {
+  "deep-dives/storage-engines": {
+    intro: [
+      "Every database has a **storage engine** underneath that decides how records are laid out on disk. Two designs dominate: the **B-tree**, which keeps data in sorted pages and updates them in place, and the **LSM tree**, which buffers writes in memory, writes them out as sorted immutable files and merges those files in the background.",
+      "Neither is better in general. B-trees make reads and range scans cheap but turn random writes into random disk I/O; LSM trees make writes sequential and cheap but add work to reads and spend disk bandwidth on **compaction**. Choosing well means knowing your workload's read/write mix, key order and data size relative to memory.",
+    ],
+    analogy:
+      "A B-tree is a filing cabinet where every document goes straight into its correct folder: finding things is quick, but filing means opening the right drawer every time. An LSM tree is an in-tray: new papers are dropped on top (fast), and every so often someone sorts a pile and merges it into the archive boxes. Finding a recent paper may mean checking a few piles first.",
+    how: [
+      "Every write is first appended to the **write-ahead log** and fsynced, so it survives a crash.",
+      "**B-tree**: walk root → inner → leaf, change the leaf page in the buffer pool, write it back at the next checkpoint; split full pages.",
+      "**LSM**: insert into the in-memory **memtable**; when it's full, flush it as a sorted, immutable **SSTable**.",
+      "LSM reads check the memtable and then SSTables newest-first, skipping files with **Bloom filters**.",
+      "**Compaction** merges SSTables (leveled, tiered or time-window), dropping old versions and tombstones.",
+      "Compare **read, write and space amplification** for your workload to choose.",
+    ],
+    example: {
+      title: "20K random inserts/s on a 16K-IOPS cloud disk",
+      lines: [
+        "Data: 120 GB of 1 KB rows, 32 GB of cache. In a B-tree, ~73% of leaves aren't cached, so each insert reads a leaf (0.73 IO) and later writes its 8 KB page (1 IO): ~1.7 random IOs per insert, ~35K IOPS needed vs 16K available.",
+        "The disk saturates; only ~40% of inserts get through and p99 latency reaches seconds.",
+        "In an LSM tree, inserts cost WAL + memtable only. Flushes and compaction write ~12 MB per MB inserted (240 MB/s), but as large sequential writes: about half the disk's bandwidth, a few thousand IOPS.",
+        "Alternatively, keep the B-tree but use time-ordered keys: every insert lands on the right-most leaf, which stays cached, and pages are written once when full (~0.13 IO per insert).",
+      ],
+    },
+    terms: [
+      ["Page", "A fixed-size block (4–16 KB) that a B-tree reads and writes as a unit."],
+      ["Buffer pool", "The database's in-memory cache of pages."],
+      ["Write-ahead log (WAL)", "An append-only log of changes, fsynced before acknowledging, replayed after a crash."],
+      ["Memtable", "An LSM tree's in-memory sorted buffer of recent writes."],
+      ["SSTable", "A sorted, immutable file of key-value pairs with an index and a Bloom filter."],
+      ["Compaction", "Merging SSTables to drop old versions and keep reads fast."],
+      ["Write amplification", "Bytes written to disk per byte of data written by the application."],
+      ["Write stall", "An LSM engine slowing or stopping writes because compaction is behind."],
+    ],
+    mistakes: [
+      "Assuming LSM trees are always faster for writes (compaction can be the bottleneck).",
+      "Using random UUIDs as B-tree primary keys for insert-heavy tables.",
+      "Turning off Bloom filters, or workloads full of lookups for missing keys without them.",
+      "Sizing an LSM system for average ingest and ignoring burst × write amplification.",
+      "Disabling fsync for speed without accepting the data-loss window.",
+      "Choosing size-tiered compaction without the 2× disk headroom it needs.",
+    ],
+    inPractice: [
+      "PostgreSQL, MySQL InnoDB, SQL Server, Oracle and SQLite use B-trees.",
+      "RocksDB (and its ancestor LevelDB) is an embeddable LSM engine used inside CockroachDB, TiKV, Kafka Streams, Flink state and MyRocks.",
+      "Cassandra, ScyllaDB and HBase are LSM-based and let you pick compaction strategies per table.",
+      "Meta moved its main MySQL user database from InnoDB to MyRocks to cut storage and write amplification.",
+    ],
+    takeaways: [
+      "B-trees favour reads and ranges; LSM trees favour writes.",
+      "The WAL + fsync is what makes both durable.",
+      "Bloom filters and caching make LSM point reads cheap.",
+      "Compaction strategy trades write, read and space amplification.",
+      "Key order matters as much as engine choice.",
+    ],
+  },
+  "deep-dives/mvcc-isolation": {
+    intro: [
+      "When many transactions run at once, the database must stop them from seeing half-finished work or overwriting each other. **Multi-version concurrency control (MVCC)** solves most of this by keeping several versions of each row: each transaction reads a consistent **snapshot**, so readers never wait for writers.",
+      "**Isolation levels** say which anomalies remain possible. Read committed allows lost updates; snapshot isolation stops those in PostgreSQL but still allows **write skew**; serializable prevents everything, at the cost of aborts or blocking. And MVCC has a running cost: old versions must be cleaned up, and long transactions stop that cleanup.",
+    ],
+    analogy:
+      "MVCC is like a shared document where everyone works from a photocopy taken when they started. You can read your copy in peace while others edit. But if two people each check \"is at least one person on call?\" on their copies and both sign off, nobody notices until the copies are merged: that's write skew.",
+    how: [
+      "Each change creates a **new row version** (PostgreSQL) or saves the old one to an **undo log** (InnoDB, Oracle).",
+      "A transaction's **snapshot** decides which versions it can see.",
+      "**Read committed** takes a new snapshot per statement; **repeatable read/snapshot** keeps one per transaction.",
+      "Concurrent writers to the same row conflict; snapshot isolation aborts one (PostgreSQL) or applies to the latest version (InnoDB).",
+      "**Serializable** adds SSI dependency tracking (PostgreSQL) or 2PL locks; clients retry aborted transactions.",
+      "**VACUUM / purge** removes versions no snapshot needs; long transactions block it.",
+    ],
+    example: {
+      title: "two deposits, one lost",
+      lines: [
+        "Balance is $100. Request A reads 100 and computes 110; request B reads 100 and computes 110. Both write 110 under read committed. One $10 deposit is lost.",
+        "Atomic fix: UPDATE accounts SET balance = balance + 10. Each update applies to the latest version: 120.",
+        "Optimistic fix: UPDATE … SET balance = 110, version = 4 WHERE version = 3. B's update matches 0 rows, so B reloads 110 and writes 120.",
+        "Under PostgreSQL REPEATABLE READ, B's update fails with a serialization error; B retries and writes 120.",
+        "Meanwhile, a reporting query that has held a snapshot for 3 hours keeps every dead version created since, and the table grows until it finishes.",
+      ],
+    },
+    terms: [
+      ["MVCC", "Keeping multiple row versions so each transaction reads a consistent snapshot."],
+      ["Snapshot", "The set of committed transactions a reader can see."],
+      ["xmin / xmax", "PostgreSQL's per-tuple ids of the creating and deleting transactions."],
+      ["Undo log", "Previous row versions kept by InnoDB/Oracle to rebuild old snapshots."],
+      ["Lost update", "Two read-modify-write cycles where one overwrites the other's change."],
+      ["Write skew", "Two transactions check the same rule and update different rows, breaking it together."],
+      ["SSI", "Serializable snapshot isolation: snapshots plus dependency tracking and aborts."],
+      ["Bloat", "Space used by dead row versions and their index entries."],
+    ],
+    mistakes: [
+      "Assuming REPEATABLE READ means the same thing in PostgreSQL and MySQL.",
+      "Read-modify-write in application code without a lock, version or atomic update.",
+      "Using SERIALIZABLE without a retry loop.",
+      "Protecting uniqueness or no-overlap rules with a SELECT check instead of a constraint.",
+      "Leaving sessions idle in transaction, or running hours-long transactions on the primary.",
+      "Ignoring autovacuum on update-heavy tables until bloat hits.",
+    ],
+    inPractice: [
+      "PostgreSQL defaults to read committed, offers SSI as SERIALIZABLE, and stores versions in the table (VACUUM cleans them).",
+      "MySQL InnoDB defaults to repeatable read with next-key locking for locking reads, and keeps versions in undo logs.",
+      "Oracle defaults to read committed; its SERIALIZABLE is snapshot isolation.",
+      "CockroachDB runs serializable by default and asks clients to retry transactions that hit conflicts.",
+    ],
+    takeaways: [
+      "MVCC: readers and writers don't block each other.",
+      "Know the anomaly before picking a fix.",
+      "Snapshot isolation still allows write skew.",
+      "Serializable needs retries.",
+      "Keep transactions short so cleanup can keep up.",
+    ],
+  },
+  "deep-dives/indexing-query-planning": {
+    intro: [
+      "Indexes are why databases can find 20 rows out of 20 million in a millisecond. But an index only helps if it matches the query's shape, and the **query planner** decides whether to use it based on **statistics** about the data.",
+      "Getting this right is mostly about a few rules: **equality columns first, then the sort column**; keep predicates **sargable**; **cover** the hottest queries; refresh statistics after big changes; **paginate with keys, not offsets**; and remember that every index slows every write.",
+    ],
+    analogy:
+      "An index is a book's index: \"Turing, Alan: 112, 340\". If the index is sorted by first name but you look up by surname, it's no help (column order). If you need 60% of the pages anyway, reading the book front to back is faster than jumping around (selectivity). And if the index is from an older edition, it'll send you to the wrong pages (stale statistics).",
+    how: [
+      "The **parser** checks the SQL; the **planner** lists possible plans: access paths, join orders, join methods.",
+      "It **estimates cost** for each from statistics (row counts, distinct values, common values, histograms, correlation).",
+      "It picks the **cheapest estimate**; the executor runs it with real data.",
+      "**EXPLAIN ANALYZE** shows estimated vs actual rows and time per step.",
+      "Fix bad plans with the right index, sargable predicates, fresh statistics or a query rewrite.",
+    ],
+    example: {
+      title: "the planner picks the wrong plan",
+      lines: [
+        "A nightly import marks 12M of 20M orders 'archived', and nobody runs ANALYZE afterwards.",
+        "The dashboard runs SELECT sum(total) … WHERE status = 'archived'. Statistics say ~2,000 matching rows, so an index scan on status looks cheap (estimated ~0.2 s).",
+        "Actually it fetches 12M rows by random reads: ~16 minutes. The dashboard refreshes every second, so queries pile up and CPUs pin at 100%.",
+        "EXPLAIN ANALYZE shows estimated rows=2,000, actual rows=12,000,000. ANALYZE orders fixes the estimate, and the planner switches to a 1.6 s sequential scan.",
+      ],
+    },
+    terms: [
+      ["Selectivity", "The fraction of rows a condition matches."],
+      ["Composite index", "An index on several columns, sorted by the first, then the next."],
+      ["Leftmost prefix", "A composite index serves queries on its leading columns only."],
+      ["Covering index", "An index containing every column a query needs."],
+      ["Index-only scan", "Answering a query from the index without reading the table."],
+      ["Sargable", "A predicate written so an index can be used (bare column compared to a value)."],
+      ["Statistics", "Per-column summaries the planner uses to estimate row counts."],
+      ["Keyset pagination", "Fetching the next page by seeking past the last key seen."],
+    ],
+    mistakes: [
+      "Indexing each column separately instead of a composite matching the query.",
+      "Putting the range or sort column before the equality column.",
+      "Wrapping indexed columns in functions or casts.",
+      "Never running ANALYZE after bulk loads.",
+      "OFFSET pagination on large tables.",
+      "Adding indexes for every query and never removing unused ones.",
+    ],
+    inPractice: [
+      "PostgreSQL offers B-tree, hash, GIN, GiST, SP-GiST and BRIN indexes, partial and expression indexes, and INCLUDE columns.",
+      "MySQL InnoDB clusters tables by primary key; secondary indexes store the primary key.",
+      "pg_stat_statements and slow query logs find the queries worth indexing; pg_stat_user_indexes finds unused indexes.",
+      "Most API platforms (Stripe, GitHub, Slack) use cursor-based pagination instead of offsets.",
+    ],
+    takeaways: [
+      "Equality first, then sort/range in composite indexes.",
+      "Cover the hottest queries.",
+      "Keep predicates sargable.",
+      "Check estimated vs actual rows.",
+      "Every index is a write tax.",
+    ],
+  },
+  "deep-dives/log-structured-storage": {
+    intro: [
+      "The simplest durable database is a file you only ever **append** to. **Bitcask**, the storage engine behind Riak, builds a fast key-value store from that idea: every write is appended to a log file, and an in-memory hash table (the **keydir**) remembers where each key's latest value lives.",
+      "The result is one disk seek per read and one append per write, with predictable latency. The price is that **every key must fit in RAM**, there are **no range queries**, and old values must be **merged** away. The same log-plus-index idea, with sorted files instead of a hash, becomes the LSM tree.",
+    ],
+    analogy:
+      "Imagine a notebook where you never erase: every change is written on the next free line, and a sticky note on the cover lists, for each name, the page and line of its newest entry. Looking someone up is instant. When the notebook is full of crossed-out entries, you copy only the current ones into a fresh notebook and update the sticky note. If you lose the sticky note, you rebuild it by reading the whole notebook (or a summary page you kept).",
+    how: [
+      "**Append** each put to the active data file: CRC, timestamp, key, value.",
+      "Update the **keydir**: key → file, offset, size.",
+      "**Read** with one keydir lookup and one disk read; absent keys cost nothing.",
+      "Deletes append a **tombstone**; overwrites leave dead values behind.",
+      "**Merge** rewrites live entries from immutable files and writes **hint files**.",
+      "On restart, rebuild the keydir from hint files (or by scanning data files).",
+    ],
+    example: {
+      title: "sizing a session store",
+      lines: [
+        "50M sessions, 2 KB each = 100 GB of live data; each session is updated about once a minute: ~830K writes/s spread over 20 nodes → ~42K appends/s per node.",
+        "Keydir per node: 2.5M keys × ~80 bytes ≈ 200 MB of RAM. Comfortable.",
+        "Each node appends ~84 MB/s of mostly dead-on-arrival values; with merge triggered at 40% dead data, disk holds ~1.7× live data (~8.5 GB per node).",
+        "If the product later needs \"all sessions for user X\", Bitcask can't do it; that's the moment to add a secondary index elsewhere or move to an ordered store.",
+      ],
+    },
+    terms: [
+      ["Append-only log", "A file that's only ever written at the end."],
+      ["Keydir", "Bitcask's in-memory hash table from key to the location of its latest value."],
+      ["Active file", "The one data file currently being appended to."],
+      ["Tombstone", "A special entry marking a key as deleted."],
+      ["Merge", "Bitcask's compaction: rewriting only live entries and deleting old files."],
+      ["Hint file", "A file of keys and positions that lets the keydir be rebuilt quickly."],
+      ["Log compaction (Kafka)", "Keeping only the latest record per key in a log."],
+    ],
+    mistakes: [
+      "Choosing a hash log when the key count will outgrow RAM.",
+      "Needing range or prefix queries from a hash index.",
+      "Never merging an overwrite-heavy store.",
+      "Dropping tombstones before older values of the key are gone.",
+      "Ignoring restart time on large datasets without hint files.",
+    ],
+    inPractice: [
+      "Bitcask was the default storage backend of the Riak database.",
+      "Kafka partitions are append-only segment files; compacted topics keep the latest value per key.",
+      "Redis's AOF persistence appends every write and rewrites the file to compact it.",
+      "LSM engines (LevelDB, RocksDB) extend the log idea with sorted files and a memtable.",
+    ],
+    takeaways: [
+      "A storage engine is a log plus an index.",
+      "Hash index: fastest point ops, keys must fit in RAM.",
+      "No ordering means no range queries.",
+      "Merge reclaims dead values; hint files speed restarts.",
+      "Sort the segments and you get an LSM tree.",
+    ],
+  },
+};

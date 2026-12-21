@@ -4,6 +4,7 @@ import "./globals.css";
 import "./visuals.css";
 import "./playground.css";
 import "./theme.css";
+import "./explainers.css";
 import { ProgressProvider } from "@/components/Progress";
 import { NavBar } from "@/components/NavBar";
 import { tracks } from "@/data/tracks";
