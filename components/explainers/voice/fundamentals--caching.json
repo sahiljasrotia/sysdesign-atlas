@@ -1,0 +1,174 @@
+{
+ "src": "/explainers/fundamentals/caching/voice.mp3?v=77b1db28a6",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Caching, explained from zero in about five minutes.",
+   "dur": 2.89
+  },
+  {
+   "text": "A cache makes reads fast and cheap. The hard part is keeping it honest when the data changes.",
+   "dur": 5.431
+  },
+  {
+   "text": "Without a cache, every read goes to the database. A query might take five milliseconds and use disk and CPU.",
+   "dur": 7.261
+  },
+  {
+   "text": "A cache keeps recent answers in memory, in something like Redis. A read from memory takes a fraction of a millisecond.",
+   "dur": 7.252
+  },
+  {
+   "text": "So reads get much faster, and the database does far less work.",
+   "dur": 3.694
+  },
+  {
+   "text": "The price is that the cache holds a copy. When the real data changes, the copy can be stale.",
+   "dur": 5.568
+  },
+  {
+   "text": "The most common pattern is **cache-aside**. The app talks to both the cache and the database itself.",
+   "dur": 5.697
+  },
+  {
+   "text": "On a read, it asks the cache first. The first time, the value is not there: a miss.",
+   "dur": 4.973
+  },
+  {
+   "text": "So the app queries the database, and then stores the answer in the cache, with a time to live, say five minutes.",
+   "dur": 6.341
+  },
+  {
+   "text": "The next read for the same key is a hit, straight from memory.",
+   "dur": 3.209
+  },
+  {
+   "text": "It is simple, and the cache only holds what people actually read.",
+   "dur": 3.672
+  },
+  {
+   "text": "The number to watch is the **hit ratio**. At ninety percent, one read in ten still reaches the database.",
+   "dur": 6.231
+  },
+  {
+   "text": "At ninety-nine percent, only one in a hundred does.",
+   "dur": 2.994
+  },
+  {
+   "text": "That small-looking change cuts database load ten times. A dropping hit ratio is often the first sign of trouble.",
+   "dur": 7.16
+  },
+  {
+   "text": "Phil Karlton's famous line says cache invalidation is one of the two hard things in computer science. Here is why.",
+   "dur": 7.264
+  },
+  {
+   "text": "Say two requests update the same price. A writes ten, then B writes twelve. Each one also updates the cache.",
+   "dur": 6.992
+  },
+  {
+   "text": "But the cache updates can arrive in the other order. B sets twelve, then A's late update sets ten.",
+   "dur": 5.926
+  },
+  {
+   "text": "Now the database says twelve and the cache says ten, until the time to live runs out.",
+   "dur": 4.893
+  },
+  {
+   "text": "The safer rule is **delete on write**: update the database, then delete the key. The next read loads the fresh value.",
+   "dur": 6.815
+  },
+  {
+   "text": "Even better, delete keys from the database's change log, using change data capture. Then no code path can forget to do it.",
+   "dur": 7.793
+  },
+  {
+   "text": "There are other patterns. **Write-through** writes to the cache and the database together, so the cache is always fresh, but writes get slower.",
+   "dur": 7.409
+  },
+  {
+   "text": "**Write-back** writes only to the cache and flushes to the database later. It is the fastest, but a crash can lose data.",
+   "dur": 7.018
+  },
+  {
+   "text": "**Refresh-ahead** reloads hot keys just before they expire, so popular items never miss.",
+   "dur": 5.435
+  },
+  {
+   "text": "Most systems use cache-aside with delete on write, plus refresh-ahead for a few hot keys.",
+   "dur": 5.529
+  },
+  {
+   "text": "Now a popular key expires: the home feed, read ten thousand times a second.",
+   "dur": 4.981
+  },
+  {
+   "text": "Every request misses at the same moment, and all of them query the database at once. That is a **cache stampede**, and it can knock the database over.",
+   "dur": 8.637
+  },
+  {
+   "text": "The fix is **single-flight**: let one request rebuild the value, while the others wait for it, or keep serving the old value for a few seconds.",
+   "dur": 8.218
+  },
+  {
+   "text": "Refreshing hot keys a little early, at a random moment before expiry, also spreads the work out.",
+   "dur": 5.868
+  },
+  {
+   "text": "Three more traps. A **hot key**: one celebrity's profile is read so often that one cache node can't keep up.",
+   "dur": 6.797
+  },
+  {
+   "text": "Keep a copy in each app server's own memory for a few seconds, or spread copies of the key across several nodes.",
+   "dur": 6.682
+  },
+  {
+   "text": "**Penetration**: requests for ids that don't exist always miss, so they always reach the database. Cache the not-found answer too, or check a Bloom filter first.",
+   "dur": 10.318
+  },
+  {
+   "text": "And an **avalanche**: a million keys loaded at the same time expire at the same time. Add a little random jitter to every time to live.",
+   "dur": 8.207
+  },
+  {
+   "text": "Real systems stack caches: the browser, a CDN at the edge, memory inside each app server, a shared Redis, and the database's own buffer.",
+   "dur": 9.177
+  },
+  {
+   "text": "Each layer closer to the user is faster, but every extra copy is one more thing to invalidate.",
+   "dur": 5.727
+  },
+  {
+   "text": "So cache what is read often and changes rarely, and decide, item by item, how stale it is allowed to be.",
+   "dur": 6.784
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Cache-aside reads the cache first, loads the database on a miss, and stores the value with a time to live.",
+   "dur": 6.19
+  },
+  {
+   "text": "On writes, delete the key instead of updating it. Better still, delete from the change log.",
+   "dur": 5.048
+  },
+  {
+   "text": "Single-flight and early refresh stop stampedes.",
+   "dur": 2.881
+  },
+  {
+   "text": "Hot keys get local copies, and missing ids get a cached not-found answer.",
+   "dur": 4.745
+  },
+  {
+   "text": "And add jitter to time to live values, so keys don't all expire together.",
+   "dur": 4.333
+  },
+  {
+   "text": "Now open the cache strategies comparison in this lesson and compare them side by side.",
+   "dur": 5.136
+  }
+ ]
+}

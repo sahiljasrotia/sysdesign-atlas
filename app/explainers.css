@@ -539,18 +539,26 @@
 .video-body {
   padding: 14px 16px 16px;
 }
-.video-body h2 {
+.video-body h3 {
   font-size: 1.1rem;
   margin: 6px 0 8px;
   line-height: 1.3;
 }
-.video-body h2 a {
+.video-body h3 a {
   color: inherit;
   text-decoration: none;
 }
-.video-body h2 a:hover {
+.video-body h3 a:hover {
   text-decoration: underline;
 }
 .video-body p {
   margin: 0;
+}
+
+.video-group {
+  margin-top: 28px;
+}
+.video-group-title {
+  font-size: 1.15rem;
+  margin: 0 0 12px;
 }

@@ -1,0 +1,202 @@
+{
+ "src": "/explainers/fundamentals/cap-consistency/voice.mp3?v=1b8c1b91a3",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "CAP and consistency, explained from zero in about five minutes.",
+   "dur": 4.395
+  },
+  {
+   "text": "Once data lives in more than one place, you have to decide what a read is allowed to see.",
+   "dur": 4.858
+  },
+  {
+   "text": "We keep copies of data, called **replicas**, for safety and speed. Here is one in New York and one in London.",
+   "dur": 6.518
+  },
+  {
+   "text": "A user writes x equals 2 in New York. The change takes time to reach London.",
+   "dur": 4.694
+  },
+  {
+   "text": "If someone reads in London during that gap, they still see the old value: 1.",
+   "dur": 4.449
+  },
+  {
+   "text": "A moment later the copies agree again.",
+   "dur": 2.074
+  },
+  {
+   "text": "Every distributed design has to decide what to do about that moment.",
+   "dur": 3.963
+  },
+  {
+   "text": "Now the network between the two replicas breaks. This is a **partition**, and on real networks it does happen.",
+   "dur": 6.187
+  },
+  {
+   "text": "A write arrives at London. London can't reach New York. What should it do?",
+   "dur": 4.157
+  },
+  {
+   "text": "Option one: refuse until the link is back. Every answer is correct, but some users get errors. That is choosing **consistency**.",
+   "dur": 7.823
+  },
+  {
+   "text": "Option two: accept it, and merge the two sides later. Every request gets an answer, but the copies differ for a while. That is choosing **availability**.",
+   "dur": 9.331
+  },
+  {
+   "text": "That is all CAP says: during a partition, pick one. When there is no partition, it says nothing at all.",
+   "dur": 6.487
+  },
+  {
+   "text": "**PACELC** adds the part CAP leaves out. If there is a partition, choose availability or consistency. Else, choose latency or consistency.",
+   "dur": 9.84
+  },
+  {
+   "text": "Even on a healthy network, a write that waits for London to confirm pays the trip across the ocean, every time.",
+   "dur": 6.722
+  },
+  {
+   "text": "Or it answers straight away, and London catches up a moment later.",
+   "dur": 3.576
+  },
+  {
+   "text": "Spanner and CockroachDB choose consistency both times. Cassandra and DynamoDB, by default, choose availability and low latency.",
+   "dur": 9.43
+  },
+  {
+   "text": "Partitions are rare. Latency is a cost you pay on every single request, so this is the trade-off you live with day to day.",
+   "dur": 7.543
+  },
+  {
+   "text": "Consistency is not on or off. It is a ladder. At the top, **linearizable**: the system acts like a single copy, and every read sees the latest write.",
+   "dur": 9.664
+  },
+  {
+   "text": "**Serializable** is about transactions: they behave as if they ran one at a time, in some order.",
+   "dur": 5.718
+  },
+  {
+   "text": "**Causal**: things that depend on each other are seen in order. A reply never shows up before its question.",
+   "dur": 5.899
+  },
+  {
+   "text": "**Read-your-writes**: you always see your own changes, even if others see them a little later.",
+   "dur": 4.872
+  },
+  {
+   "text": "And **eventual**: if writes stop, every copy ends up the same.",
+   "dur": 3.67
+  },
+  {
+   "text": "Higher rungs need more coordination, so they are slower and less available.",
+   "dur": 4.3
+  },
+  {
+   "text": "Here is a bug every big app has had. A user renames themselves to Sam.",
+   "dur": 4.364
+  },
+  {
+   "text": "They refresh the page, and the read goes to a follower that hasn't caught up yet.",
+   "dur": 4.258
+  },
+  {
+   "text": "So they see their old name, and think the save failed.",
+   "dur": 2.864
+  },
+  {
+   "text": "The fix is a session guarantee, **read your writes**. For a few seconds after a write, read that user's data from the leader.",
+   "dur": 6.781
+  },
+  {
+   "text": "Or remember the version you just wrote, and only read from replicas that have reached it. Everyone else can still read any replica.",
+   "dur": 7.285
+  },
+  {
+   "text": "Leaderless databases like Cassandra use **quorums**. Keep three copies. A write must be confirmed by two. A read asks two.",
+   "dur": 7.982
+  },
+  {
+   "text": "A write of version 2 reaches replicas one and two. Replica three is behind.",
+   "dur": 4.793
+  },
+  {
+   "text": "A read asks replicas two and three. Three is stale, but two has the new version, and the newest one wins.",
+   "dur": 6.138
+  },
+  {
+   "text": "Because two plus two is more than three, any read set and any write set overlap in at least one copy.",
+   "dur": 5.962
+  },
+  {
+   "text": "Lower W or R to go faster and stay up through more failures, and you give up that overlap.",
+   "dur": 5.522
+  },
+  {
+   "text": "If both sides accepted writes during a partition, you now have a conflict. New York added a pen, London added a lamp.",
+   "dur": 7.246
+  },
+  {
+   "text": "**Last write wins** keeps whichever has the later timestamp. It is simple, and it silently loses data.",
+   "dur": 6.007
+  },
+  {
+   "text": "**Version vectors** detect that the two writes happened at the same time, and hand both versions to the app to merge.",
+   "dur": 6.206
+  },
+  {
+   "text": "**CRDTs** are data types built to merge on their own, like sets and counters. The cart becomes book, pen and lamp.",
+   "dur": 7.715
+  },
+  {
+   "text": "Carts, counters and sets merge well. Bank balances don't, so keep those strongly consistent.",
+   "dur": 5.731
+  },
+  {
+   "text": "Good designs don't pick one model for the whole system. They choose per operation.",
+   "dur": 4.503
+  },
+  {
+   "text": "A balance and a username check must be strong. A like counter and a news feed can be eventual.",
+   "dur": 5.656
+  },
+  {
+   "text": "And a user's own profile needs read-your-writes.",
+   "dur": 2.69
+  },
+  {
+   "text": "Pay for strong consistency only where being wrong costs money or trust.",
+   "dur": 4.343
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "CAP only applies during a partition: choose consistency or availability.",
+   "dur": 5.211
+  },
+  {
+   "text": "PACELC covers the rest of the time: latency against consistency.",
+   "dur": 4.088
+  },
+  {
+   "text": "Consistency is a ladder, from linearizable down to eventual.",
+   "dur": 3.865
+  },
+  {
+   "text": "With quorums, R plus W greater than N makes reads and writes overlap.",
+   "dur": 4.668
+  },
+  {
+   "text": "Merge conflicts with CRDTs or app logic, and choose the model per operation.",
+   "dur": 5.694
+  },
+  {
+   "text": "Now try the quorum simulator in this lesson, and break a replica yourself.",
+   "dur": 4.351
+  }
+ ]
+}

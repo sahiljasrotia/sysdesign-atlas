@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { allTopics, topicKey } from "@/data/tracks";
+import { allTopics, topicKey, tracks } from "@/data/tracks";
 import { EXPLAINERS } from "@/components/explainers/registry";
 
 export const metadata = {
@@ -26,29 +26,40 @@ export default function VideosPage() {
           {list.length} of {allTopics.length} lessons have a video so far · {minutes} minutes in total. More are on the way.
         </p>
       </section>
-      <ul className="video-grid">
-        {list.map((t) => {
-          const v = EXPLAINERS[topicKey(t.trackId, t.slug)];
-          const href = `/${t.trackId}/${t.slug}#video`;
-          return (
-            <li key={href} className="video-card" data-track={t.trackId}>
-              <Link href={href} className="video-thumb" aria-label={`Watch ${t.title}`}>
-                <span className="video-play" aria-hidden>
-                  ▶
-                </span>
-                <span className="video-len">{v.minutes} min</span>
-              </Link>
-              <div className="video-body">
-                <span className="small muted">{t.trackShort}</span>
-                <h2>
-                  <Link href={href}>{t.title}</Link>
-                </h2>
-                <p className="small muted">{t.summary}</p>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      {tracks.map((tr) => {
+        const items = list.filter((t) => t.trackId === tr.id);
+        if (!items.length) return null;
+        return (
+          <section key={tr.id} className="video-group">
+            <h2 className="video-group-title">
+              {tr.icon} {tr.title} <span className="small muted">· {items.length} {items.length === 1 ? "video" : "videos"}</span>
+            </h2>
+            <ul className="video-grid">
+              {items.map((t) => {
+                const v = EXPLAINERS[topicKey(t.trackId, t.slug)];
+                const href = `/${t.trackId}/${t.slug}#video`;
+                return (
+                  <li key={href} className="video-card" data-track={t.trackId}>
+                    <Link href={href} className="video-thumb" aria-label={`Watch ${t.title}`}>
+                      <span className="video-play" aria-hidden>
+                        ▶
+                      </span>
+                      <span className="video-len">{v.minutes} min</span>
+                    </Link>
+                    <div className="video-body">
+                      <span className="small muted">{t.trackShort}</span>
+                      <h3>
+                        <Link href={href}>{t.title}</Link>
+                      </h3>
+                      <p className="small muted">{t.summary}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </>
   );
 }

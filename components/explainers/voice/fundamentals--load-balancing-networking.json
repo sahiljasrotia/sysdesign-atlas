@@ -1,0 +1,202 @@
+{
+ "src": "/explainers/fundamentals/load-balancing-networking/voice.mp3?v=3e1b17a49c",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Load balancing, explained from zero in about five minutes.",
+   "dur": 3.597
+  },
+  {
+   "text": "A load balancer spreads requests across servers, and quietly steps around the ones that are sick.",
+   "dur": 5.544
+  },
+  {
+   "text": "Clients talk to one address. Behind it sits a **load balancer**.",
+   "dur": 3.597
+  },
+  {
+   "text": "It forwards each request to one of many identical servers, so no single server has to carry everything.",
+   "dur": 6.4
+  },
+  {
+   "text": "When a server dies, the balancer notices and stops sending it traffic.",
+   "dur": 4.111
+  },
+  {
+   "text": "And you can add servers behind it at any time, without clients ever knowing.",
+   "dur": 4.02
+  },
+  {
+   "text": "How does it pick a server? The simplest way is **round robin**: one, two, three, one, two, three.",
+   "dur": 5.34
+  },
+  {
+   "text": "That is fair in turns, but it ignores that server two is stuck with long, slow requests.",
+   "dur": 5.003
+  },
+  {
+   "text": "**Least connections** sends each request to the server with the fewest open requests, so it follows the real load.",
+   "dur": 6.277
+  },
+  {
+   "text": "And **consistent hashing** on the user id sends the same user to the same server, which keeps caches warm and sessions sticky.",
+   "dur": 7.678
+  },
+  {
+   "text": "A favourite in large systems is the **power of two choices**.",
+   "dur": 3.53
+  },
+  {
+   "text": "Pick two servers at random, and send the request to whichever is less busy.",
+   "dur": 4.162
+  },
+  {
+   "text": "Why not just pick the least busy of all? Because many balancers, each with slightly old numbers, would all choose the same server at once and swamp it.",
+   "dur": 8.599
+  },
+  {
+   "text": "Two random choices avoid that herd, and in practice are almost as good as checking every server.",
+   "dur": 5.691
+  },
+  {
+   "text": "How does the balancer know a server is sick? **Active** checks: it calls a health endpoint every few seconds.",
+   "dur": 6.111
+  },
+  {
+   "text": "And **passive** checks: it watches real traffic. Five errors in a row, and that server is ejected for a while.",
+   "dur": 6.726
+  },
+  {
+   "text": "During a deploy, a server is **drained**: it gets no new requests, and finishes the ones it already has before it restarts.",
+   "dur": 7.228
+  },
+  {
+   "text": "Balancers come in two kinds. A **layer four** balancer works with network connections. It sees only addresses and ports.",
+   "dur": 7.488
+  },
+  {
+   "text": "It picks a server once per connection, then forwards the bytes without reading them.",
+   "dur": 4.261
+  },
+  {
+   "text": "That takes microseconds, works for any protocol, and handles millions of connections.",
+   "dur": 5.053
+  },
+  {
+   "text": "A **layer seven** balancer speaks HTTP. It ends the encrypted connection and reads every request.",
+   "dur": 6.653
+  },
+  {
+   "text": "So it can send slash API to one pool and slash images to another, retry failed calls, and check auth.",
+   "dur": 6.564
+  },
+  {
+   "text": "It costs about a millisecond more per request, and more CPU.",
+   "dur": 3.699
+  },
+  {
+   "text": "A common setup puts layer four at the edge, in front of a fleet of layer seven proxies.",
+   "dur": 4.979
+  },
+  {
+   "text": "Here is a classic trap. HTTP/2 and gRPC send many calls over one long-lived connection.",
+   "dur": 6.87
+  },
+  {
+   "text": "A layer four balancer picks a server once per connection, so all thousand calls land on server one, while the others sit idle.",
+   "dur": 7.474
+  },
+  {
+   "text": "The fix is to balance **per request**: an L7 proxy such as Envoy, or balancing inside the gRPC client itself.",
+   "dur": 8.463
+  },
+  {
+   "text": "Across regions, the first balancing step is often DNS. A user in Paris looks up the name…",
+   "dur": 6.14
+  },
+  {
+   "text": "…and GeoDNS answers with the address of the nearest healthy region.",
+   "dur": 4.079
+  },
+  {
+   "text": "The catch: DNS answers are cached for minutes, so shifting traffic away from a broken region is slow.",
+   "dur": 6.343
+  },
+  {
+   "text": "**Anycast** goes further: every region announces the same IP address, and the internet routes each user to the closest one.",
+   "dur": 7.349
+  },
+  {
+   "text": "Retries hide small failures, but they can also cause big ones. Say the gateway retries three times, and so does the service behind it.",
+   "dur": 8.178
+  },
+  {
+   "text": "One slow database turns a single click into twenty-seven calls, at exactly the moment it is struggling.",
+   "dur": 6.243
+  },
+  {
+   "text": "The extra load keeps it slow, so the retries never stop. The system stays down even after the original problem is gone.",
+   "dur": 7.71
+  },
+  {
+   "text": "So: give every call a timeout.",
+   "dur": 1.81
+  },
+  {
+   "text": "Retry at only one layer, with exponential backoff and jitter.",
+   "dur": 3.758
+  },
+  {
+   "text": "And keep a retry budget, so retries can add at most about ten percent extra traffic.",
+   "dur": 5.14
+  },
+  {
+   "text": "A **circuit breaker** protects callers from a dependency that is failing. Normally it is closed, and calls flow through.",
+   "dur": 6.765
+  },
+  {
+   "text": "When errors pass a threshold, it opens. Calls fail straight away, without waiting, which gives the dependency room to recover.",
+   "dur": 7.713
+  },
+  {
+   "text": "After a pause it lets a few test calls through. If they succeed, it closes again.",
+   "dur": 4.618
+  },
+  {
+   "text": "And when a service is full, it should **shed load**, dropping the least important work first: prefetches before checkouts.",
+   "dur": 6.587
+  },
+  {
+   "text": "Failing fast is kinder than making every user wait for a timeout.",
+   "dur": 3.966
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Least connections or the power of two choices beat plain round robin.",
+   "dur": 4.167
+  },
+  {
+   "text": "Use active and passive health checks, and drain servers before deploys.",
+   "dur": 4.257
+  },
+  {
+   "text": "Layer four balances per connection, layer seven per request, and gRPC needs per request.",
+   "dur": 6.187
+  },
+  {
+   "text": "Use timeouts, retry at one layer, with backoff and jitter, inside a retry budget.",
+   "dur": 5.057
+  },
+  {
+   "text": "Circuit breakers fail fast, and load shedding drops the least important work first.",
+   "dur": 4.655
+  },
+  {
+   "text": "Now run the load balancer race in this lesson and compare the algorithms yourself.",
+   "dur": 4.721
+  }
+ ]
+}

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "voice:video": "npx -y tsx scripts/voice-explainer.mts"
+    "voice:video": "npx -y tsx scripts/voice-explainer.mts",
+    "check:videos": "npx -y tsx scripts/check-explainers.mts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

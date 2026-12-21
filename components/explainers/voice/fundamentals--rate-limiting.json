@@ -1,0 +1,234 @@
+{
+ "src": "/explainers/fundamentals/rate-limiting/voice.mp3?v=c4765b56cf",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Rate limiting, explained from zero in about six minutes.",
+   "dur": 3.335
+  },
+  {
+   "text": "One client sending too much can slow things down for everyone else. A rate limiter decides who gets through.",
+   "dur": 6.089
+  },
+  {
+   "text": "Picture an API with many clients. Most behave, but one script sends five thousand requests a minute.",
+   "dur": 6.432
+  },
+  {
+   "text": "A **rate limiter** sits in front and counts. Each API key gets, say, a hundred requests a minute.",
+   "dur": 5.752
+  },
+  {
+   "text": "Requests over the limit are rejected straight away with status **429**, Too Many Requests, before they cost anything.",
+   "dur": 7.168
+  },
+  {
+   "text": "That protects the servers, keeps one customer from hurting the rest, and caps your bill.",
+   "dur": 4.769
+  },
+  {
+   "text": "The simplest limiter is a **fixed window**: one counter per key per minute. Add one on every request, and reject once it passes a hundred.",
+   "dur": 8.513
+  },
+  {
+   "text": "Now a client sends a hundred requests in the last second of one minute…",
+   "dur": 3.83
+  },
+  {
+   "text": "…and another hundred in the first second of the next. Each window sees exactly a hundred, so nothing is rejected.",
+   "dur": 6.648
+  },
+  {
+   "text": "That is two hundred requests in two seconds. Fixed windows are cheap, but at the edges they let through twice the limit.",
+   "dur": 6.88
+  },
+  {
+   "text": "To fix the edges, slide the window. The exact way is a **sliding log**: store the time of every request, and count the ones from the last sixty seconds.",
+   "dur": 9.365
+  },
+  {
+   "text": "It is precise, but memory grows with traffic: one entry for every request.",
+   "dur": 4.772
+  },
+  {
+   "text": "The cheaper way is a **sliding window counter**. Keep this minute's count and last minute's count.",
+   "dur": 5.291
+  },
+  {
+   "text": "Fifteen seconds into the minute, three quarters of last minute still overlaps. So the estimate is eighty times 0.75, plus thirty: ninety.",
+   "dur": 9.759
+  },
+  {
+   "text": "Two numbers per key, and no edge bursts. It is a good default.",
+   "dur": 3.606
+  },
+  {
+   "text": "The most popular algorithm is the **token bucket**. Each key has a bucket that holds up to ten tokens.",
+   "dur": 6.465
+  },
+  {
+   "text": "It refills at a steady two tokens per second, and every request takes one token.",
+   "dur": 4.846
+  },
+  {
+   "text": "A client fires ten requests at once. The bucket was full, so all ten go through, and now it is empty.",
+   "dur": 6.496
+  },
+  {
+   "text": "The eleventh request, a moment later, finds no token. It gets a 429.",
+   "dur": 5.105
+  },
+  {
+   "text": "One second later, two tokens have dripped back in, so two more requests can pass.",
+   "dur": 4.598
+  },
+  {
+   "text": "So short bursts up to ten are fine, but the average can never go above two a second.",
+   "dur": 5.073
+  },
+  {
+   "text": "And the state is tiny: the tokens left, and the time of the last refill. You top the bucket up lazily, when the next request arrives.",
+   "dur": 7.968
+  },
+  {
+   "text": "The **leaky bucket** is its cousin. Requests pour into a queue, and leak out to the servers at a constant rate.",
+   "dur": 6.174
+  },
+  {
+   "text": "However bursty the input, the output is perfectly smooth.",
+   "dur": 3.388
+  },
+  {
+   "text": "So the token bucket lets a burst through and rejects the excess, while the leaky bucket smooths the burst out, at the cost of waiting.",
+   "dur": 7.34
+  },
+  {
+   "text": "When the queue is full, new requests are rejected.",
+   "dur": 2.476
+  },
+  {
+   "text": "Real systems run many gateway servers behind a load balancer. What if each one keeps its own counter?",
+   "dur": 6.307
+  },
+  {
+   "text": "The client's requests are spread across three servers. Each sees only a third of them and allows a hundred, so three hundred get through.",
+   "dur": 7.575
+  },
+  {
+   "text": "The fix is one shared counter per key, in a fast store like **Redis**. Every gateway checks and updates the same number.",
+   "dur": 7.205
+  },
+  {
+   "text": "That adds about a millisecond per request, which is fine for most APIs.",
+   "dur": 4.231
+  },
+  {
+   "text": "There is a trap. If a gateway reads the counter and then writes it back, two requests can read the same value at the same moment.",
+   "dur": 7.376
+  },
+  {
+   "text": "Both see ninety-nine, both write a hundred, and both are allowed. Under load, many requests slip through this gap.",
+   "dur": 6.384
+  },
+  {
+   "text": "The fix is to make the check and the update one atomic step. Redis runs a small **Lua script** as a single operation, with nothing in between.",
+   "dur": 8.921
+  },
+  {
+   "text": "The script refills the bucket for the time that has passed, takes a token if there is one, and saves the new state.",
+   "dur": 6.314
+  },
+  {
+   "text": "At large scale, say five hundred thousand checks a second, one Redis server is not enough.",
+   "dur": 5.353
+  },
+  {
+   "text": "Shard the counters by key across a Redis cluster. All the traffic for one key lands on one shard, so its count stays exact.",
+   "dur": 7.814
+  },
+  {
+   "text": "For the very hottest keys, each gateway can keep a small local bucket and sync with Redis every few hundred milliseconds. The limit becomes approximate, but checks stay in memory.",
+   "dur": 10.77
+  },
+  {
+   "text": "And decide what happens when Redis is down. Most APIs **fail open** and let traffic through, rather than reject every customer.",
+   "dur": 7.71
+  },
+  {
+   "text": "In practice there are several layers of limits. The edge limits each IP address loosely, mainly to stop floods and bots.",
+   "dur": 7.506
+  },
+  {
+   "text": "The API gateway applies the real limits per API key, based on the customer's plan, and services can add limits per tenant or per endpoint.",
+   "dur": 9.088
+  },
+  {
+   "text": "Be careful with IP limits. An office or a mobile network can put thousands of people behind one address, and they would all share one bucket.",
+   "dur": 8.412
+  },
+  {
+   "text": "On top of the per-second limits sit longer **quotas**, like a million calls a month on a free plan.",
+   "dur": 5.678
+  },
+  {
+   "text": "A good limiter also tells clients what happened. Along with the 429, it sends a **Retry-After** header: wait two seconds.",
+   "dur": 8.042
+  },
+  {
+   "text": "Rate limit headers show the limit, how much is left, and when it resets, so well-behaved clients can pace themselves.",
+   "dur": 6.913
+  },
+  {
+   "text": "Clients should retry with **exponential backoff**: wait one second, then two, then four, then eight.",
+   "dur": 5.681
+  },
+  {
+   "text": "And add **jitter**, a random extra delay, so thousands of clients that failed together don't all retry in the same instant.",
+   "dur": 7.536
+  },
+  {
+   "text": "LLM APIs add a twist. One request can cost ten tokens or a hundred thousand, so counting requests is not enough.",
+   "dur": 8.096
+  },
+  {
+   "text": "They limit **requests per minute**, **tokens per minute**, and how many requests can run at once.",
+   "dur": 5
+  },
+  {
+   "text": "But the length of the answer is unknown when the request arrives. So reserve the prompt tokens plus the maximum output up front…",
+   "dur": 7.394
+  },
+  {
+   "text": "…then, when the answer finishes, refund what wasn't used. The bucket stays honest without guessing.",
+   "dur": 5.644
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Fixed windows are cheap but leak twice the limit at the edges. A sliding window counter fixes that with two numbers.",
+   "dur": 6.808
+  },
+  {
+   "text": "The token bucket allows bursts up to its capacity, and holds a steady average rate.",
+   "dur": 5.139
+  },
+  {
+   "text": "Across many servers, keep one counter per key in Redis, and update it atomically with a Lua script.",
+   "dur": 5.863
+  },
+  {
+   "text": "Keep per-IP limits loose at the edge, and put the real limits on API keys.",
+   "dur": 4.658
+  },
+  {
+   "text": "Answer with a 429 and Retry-After, and have clients back off with jitter.",
+   "dur": 4.665
+  },
+  {
+   "text": "Now try the token bucket demo in this lesson, and send a burst yourself.",
+   "dur": 4.158
+  }
+ ]
+}

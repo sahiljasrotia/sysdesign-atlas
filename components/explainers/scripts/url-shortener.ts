@@ -1,4 +1,5 @@
-import { at, enter, exit, type Actor, type ExplainerSpec, type Keyframe, type Tone } from "../engine";
+import { at, enter, exit, type Actor, type ExplainerSpec, type Tone } from "../engine";
+import { arrow, box, chip, code, drawIn, emo, panel, para, txt, type Scene } from "../kit";
 
 /*
  * URL shortener, explained from zero: what it does, the numbers, why hashing and random codes are
@@ -6,95 +7,6 @@ import { at, enter, exit, type Actor, type ExplainerSpec, type Keyframe, type To
  * base62), put-if-absent, the redirect path, and clicks/abuse.
  * Base62 alphabet is 0-9a-zA-Z: 1,280,000 → 0005mZa and 2,734,915,880,417 → M9hyjMl.
  */
-
-type Scene = ExplainerSpec["scenes"][number];
-
-/* ---------- small builders ---------- */
-
-const box = (id: string, x: number, y: number, w: number, h: number, text: string, extra: Partial<Actor> = {}): Actor => ({
-  id,
-  kind: "box",
-  x,
-  y,
-  w,
-  h,
-  text,
-  size: 30,
-  ...extra,
-});
-const chip = (id: string, x: number, y: number, w: number, text: string, tone: Tone, extra: Partial<Actor> = {}): Actor => ({
-  id,
-  kind: "chip",
-  x,
-  y,
-  w,
-  h: 52,
-  text,
-  tone,
-  size: 26,
-  ...extra,
-});
-const txt = (id: string, x: number, y: number, w: number, text: string, size = 30, extra: Partial<Actor> = {}): Actor => ({
-  id,
-  kind: "text",
-  x,
-  y,
-  w,
-  text,
-  size,
-  align: "center",
-  ...extra,
-});
-/** left-aligned paragraph */
-const para = (id: string, x: number, y: number, w: number, text: string, size = 28, extra: Partial<Actor> = {}): Actor =>
-  txt(id, x, y, w, text, size, { align: "left", ...extra });
-const emo = (id: string, x: number, y: number, text: string, size = 72, extra: Partial<Actor> = {}): Actor => ({
-  id,
-  kind: "emoji",
-  x,
-  y,
-  w: size * 1.6,
-  text,
-  size,
-  ...extra,
-});
-const arrow = (id: string, x: number, y: number, x2: number, y2: number, extra: Partial<Actor> = {}): Actor => ({
-  id,
-  kind: "arrow",
-  x,
-  y,
-  x2,
-  y2,
-  size: 26,
-  ...extra,
-});
-const code = (id: string, x: number, y: number, w: number, h: number, text: string, extra: Partial<Actor> = {}): Actor => ({
-  id,
-  kind: "code",
-  x,
-  y,
-  w,
-  h,
-  text,
-  size: 26,
-  ...extra,
-});
-const panel = (id: string, x: number, y: number, w: number, h: number, text: string, extra: Partial<Actor> = {}): Actor => ({
-  id,
-  kind: "panel",
-  x,
-  y,
-  w,
-  h,
-  text,
-  ...extra,
-});
-/** draw an arrow from nothing to full length */
-const drawIn = (t: number, d = 0.7): Keyframe[] => [
-  { t: 0, draw: 0, o: 0 },
-  { t, draw: 0, o: 1 },
-  { t: t + d, draw: 1, e: "out" },
-];
 
 /* ---------- scenes ---------- */
 

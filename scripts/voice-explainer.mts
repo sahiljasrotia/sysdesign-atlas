@@ -1,7 +1,9 @@
 /**
  * Generate a natural-sounding voice-over for an animated explainer.
  *
- *   npm run voice:video <lesson-slug> [--voice af_heart] [--speed 1.0]
+ *   npm run voice:video <track/slug> [<track/slug> …] [--voice af_heart] [--speed 1.0]
+ *   npm run voice:video -- --missing      voice every registered video that has no voice file yet
+ *   add --dry to print the spoken text instead of synthesizing it
  *
  * 1. Every subtitle in the script is spoken by Kokoro, a neural TTS model (scripts/kokoro_tts.py).
  * 2. The clip lengths are saved to components/explainers/voice/<slug>.json. The engine builds the timeline
@@ -15,20 +17,24 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { allCaptions, scriptLines, timeline, type VoiceTrack } from '../components/explainers/engine';
 import { EXPLAINERS } from '../components/explainers/registry';
 
 const args = process.argv.slice(2);
-const slug = args.find((a) => !a.startsWith('--'));
 const opt = (name: string, dflt: string) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : dflt;
 };
-const entry = slug ? EXPLAINERS[slug] : undefined;
-if (!slug || !entry) {
-  console.error(`usage: npm run voice:video <slug> [--voice af_heart] [--speed 1.0]\nknown: ${Object.keys(EXPLAINERS).join(', ')}`);
+const flagValues = new Set(['voice', 'speed'].map((n) => opt(n, '')).filter(Boolean));
+const voiceFile = (slug: string) => join('components/explainers/voice', `${slug.replace(/\//g, '--')}.json`);
+const slugs = args.includes('--missing')
+  ? Object.keys(EXPLAINERS).filter((s) => !existsSync(voiceFile(s)))
+  : args.filter((a) => !a.startsWith('--') && !flagValues.has(a));
+const unknown = slugs.filter((s) => !EXPLAINERS[s]);
+if (!slugs.length || unknown.length) {
+  console.error(`usage: npm run voice:video <track/slug> [...] [--voice af_heart] [--speed 1.0] | --missing\nunknown: ${unknown.join(', ') || '(none given)'}\nknown: ${Object.keys(EXPLAINERS).join(', ')}`);
   process.exit(1);
 }
 const VOICE = opt('voice', 'af_heart');
@@ -37,7 +43,7 @@ const PY = process.env.KOKORO_PYTHON || (process.platform === 'win32' ? 'python'
 
 /** Subtitles are written for reading; this rewrites code and symbols so they sound right spoken. */
 export function toSpeech(text: string): string {
-  const rules: [RegExp, string][] = [
+  const rules: [RegExp, string | ((m: string) => string)][] = [
     [/`put\(key, value\)`/g, 'put key, value'],
     [/`get\(key\)`/g, 'get key'],
     [/`get\("(\w+)"\)`/g, 'get $1'],
@@ -59,6 +65,28 @@ export function toSpeech(text: string): string {
     [/\b301\b/g, 'three oh one'],
     [/\bbase62\b/gi, 'base 62'],
     [/\bCPU\b/g, 'C P U'],
+    [/\b429\b/g, 'four twenty nine'],
+    [/\bLLMs?\b/g, (m: string) => (m.endsWith('s') ? 'L L Ms' : 'L L M')],
+    [/\bTTL\b/g, 'time to live'],
+    [/\bgRPC\b/g, 'G R P C'],
+    [/\bHTTP\/2\b/g, 'H T T P 2'],
+    [/\bHTTP\b/g, 'H T T P'],
+    [/\ban L([47])\b/g, 'a layer $1'],
+    [/\bL([47])\b/g, 'layer $1'],
+    [/\bAPIs\b/g, 'A P Is'],
+    [/\bCRDTs\b/g, 'C R D Ts'],
+    [/\bCRDT\b/g, 'C R D T'],
+    [/\bSQS\b/g, 'S Q S'],
+    [/\bJSON\b/g, 'jay son'],
+    [/GeoDNS/g, 'Geo D N S'],
+    [/\bDNS\b/g, 'D N S'],
+    [/\bPACELC\b/g, 'pass elk'],
+    [/RabbitMQ/g, 'Rabbit M Q'],
+    [/(\w)DB\b/g, '$1 D B'],
+    [/\bDB\b/g, 'database'],
+    [/\bids\b/g, 'I Dees'],
+    [/\bid\b/g, 'I D'],
+    [/Retry-After/g, 'Retry After'],
     [/\be\.g\./g, 'for example'],
     [/→/g, ' to '],
     [/…/g, '...'],
@@ -69,38 +97,91 @@ export function toSpeech(text: string): string {
     [/([a-z])([A-Z])/g, '$1 $2'],
     [/\s+/g, ' '],
   ];
-  return rules.reduce((s, [re, to]) => s.replace(re, to), text).trim();
+  return rules.reduce((s, [re, to]) => s.replace(re, to as string), text).trim();
 }
 
-const spec = (await entry.load()).default;
-const lines = scriptLines(spec);
-const work = join('exports', '.voice', slug);
-mkdirSync(work, { recursive: true });
+/** wav clips keyed by sha1 of their spoken text, per voice and speed: exports/.voice-cache/<voice>@<speed>/ */
+const cache = (() => {
+  const dir = join('exports', '.voice-cache', `${VOICE}@${SPEED}`);
+  mkdirSync(dir, { recursive: true });
+  const indexFile = join(dir, 'index.json');
+  const index: Record<string, number> = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, 'utf8')) : {};
+  const key = (t: string) => createHash('sha1').update(t).digest('hex');
+  const save = () => writeFileSync(indexFile, JSON.stringify(index));
+  const api = {
+    has: (t: string) => key(t) in index && existsSync(join(dir, `${key(t)}.wav`)),
+    put(t: string, wav: string, dur: number) {
+      copyFileSync(wav, join(dir, `${key(t)}.wav`));
+      index[key(t)] = dur;
+      save();
+    },
+    copyTo(t: string, dest: string) {
+      copyFileSync(join(dir, `${key(t)}.wav`), dest);
+      return index[key(t)];
+    },
+  };
+  // seed from earlier runs: exports/.voice/<slug>/job.json + NNN.wav, with lengths from the voice JSON
+  for (const slug of Object.keys(EXPLAINERS)) {
+    const job = join('exports', '.voice', slug, 'job.json');
+    if (!existsSync(job) || !existsSync(voiceFile(slug))) continue;
+    const j = JSON.parse(readFileSync(job, 'utf8'));
+    const v: VoiceTrack = JSON.parse(readFileSync(voiceFile(slug), 'utf8'));
+    if (j.voice !== VOICE || String(j.speed) !== SPEED || j.lines.length !== v.lines.length) continue;
+    j.lines.forEach((t: string, i: number) => {
+      const wav = join('exports', '.voice', slug, `${String(i).padStart(3, '0')}.wav`);
+      if (!api.has(t) && existsSync(wav)) api.put(t, wav, v.lines[i].dur);
+    });
+  }
+  return api;
+})();
 
-console.log(`Voicing ${lines.length} lines of "${spec.title}" with ${VOICE} at speed ${SPEED}…`);
-writeFileSync(join(work, 'job.json'), JSON.stringify({ voice: VOICE, speed: SPEED, lines: lines.map(toSpeech) }));
-const durs: number[] = JSON.parse(execFileSync(PY, ['scripts/kokoro_tts.py', 'synth', join(work, 'job.json'), work], { stdio: ['ignore', 'pipe', 'inherit'] }).toString());
+async function voice(slug: string) {
+  const spec = (await EXPLAINERS[slug].load()).default;
+  const lines = scriptLines(spec);
+  const work = join('exports', '.voice', slug);
+  mkdirSync(work, { recursive: true });
 
-// lay the clips out on the voice-driven timeline
-const draft: VoiceTrack = { src: '', voice: VOICE, lines: lines.map((text, i) => ({ text, dur: durs[i] })) };
-const tl = timeline(spec, draft);
-const caps = allCaptions(tl);
-if (caps.length !== lines.length || caps.some((c, i) => c.text !== lines[i])) throw new Error('caption order does not match the script order (are a scene’s `say` times sorted?)');
-writeFileSync(join(work, 'plan.json'), JSON.stringify({ duration: tl.duration, clips: caps.map((c, i) => ({ file: join(work, `${String(i).padStart(3, '0')}.wav`), at: c.from })) }));
-execFileSync(PY, ['scripts/kokoro_tts.py', 'mix', join(work, 'plan.json'), join(work, 'voice.wav')], { stdio: 'inherit' });
+  // Clips are cached by their spoken text, so editing one subtitle only re-synthesizes that line.
+  const spoken = lines.map(toSpeech);
+  const todo = spoken.map((t, i) => i).filter((i) => !cache.has(spoken[i]));
+  console.log(`Voicing "${spec.title}" with ${VOICE} at speed ${SPEED}: ${todo.length} new of ${lines.length} lines…`);
+  if (todo.length) {
+    const fresh = join(work, 'fresh');
+    mkdirSync(fresh, { recursive: true });
+    writeFileSync(join(fresh, 'job.json'), JSON.stringify({ voice: VOICE, speed: SPEED, lines: todo.map((i) => spoken[i]) }));
+    const got: number[] = JSON.parse(execFileSync(PY, ['scripts/kokoro_tts.py', 'synth', join(fresh, 'job.json'), fresh], { stdio: ['ignore', 'pipe', 'inherit'] }).toString());
+    todo.forEach((i, k) => cache.put(spoken[i], join(fresh, `${String(k).padStart(3, '0')}.wav`), got[k]));
+  }
+  writeFileSync(join(work, 'job.json'), JSON.stringify({ voice: VOICE, speed: SPEED, lines: spoken }));
+  const durs = spoken.map((t, i) => cache.copyTo(t, join(work, `${String(i).padStart(3, '0')}.wav`)));
 
-const outDir = join('public', 'explainers', slug); // e.g. public/explainers/hld/url-shortener
-mkdirSync(outDir, { recursive: true });
-const mp3 = join(outDir, 'voice.mp3');
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(work, 'voice.wav'), '-ac', '1', '-ar', '24000', '-b:a', '56k', mp3]);
-const v = createHash('sha1').update(readFileSync(mp3)).digest('hex').slice(0, 10);
+  // lay the clips out on the voice-driven timeline
+  const draft: VoiceTrack = { src: '', voice: VOICE, lines: lines.map((text, i) => ({ text, dur: durs[i] })) };
+  const tl = timeline(spec, draft);
+  const caps = allCaptions(tl);
+  if (caps.length !== lines.length || caps.some((c, i) => c.text !== lines[i])) throw new Error('caption order does not match the script order (are a scene’s `say` times sorted?)');
+  writeFileSync(join(work, 'plan.json'), JSON.stringify({ duration: tl.duration, clips: caps.map((c, i) => ({ file: join(work, `${String(i).padStart(3, '0')}.wav`), at: c.from })) }));
+  execFileSync(PY, ['scripts/kokoro_tts.py', 'mix', join(work, 'plan.json'), join(work, 'voice.wav')], { stdio: 'inherit' });
 
-const track: VoiceTrack = { ...draft, src: `/explainers/${slug}/voice.mp3?v=${v}` };
-mkdirSync('components/explainers/voice', { recursive: true });
-const file = slug.replace(/\//g, '--'); // hld/url-shortener → hld--url-shortener.json
-writeFileSync(join('components/explainers/voice', `${file}.json`), JSON.stringify(track, null, 1) + '\n');
+  const outDir = join('public', 'explainers', slug); // e.g. public/explainers/hld/url-shortener
+  mkdirSync(outDir, { recursive: true });
+  const mp3 = join(outDir, 'voice.mp3');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(work, 'voice.wav'), '-ac', '1', '-ar', '24000', '-b:a', '32k', mp3]);
+  const v = createHash('sha1').update(readFileSync(mp3)).digest('hex').slice(0, 10);
 
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-console.log(`\nVideo length with voice: ${fmt(tl.duration)}`);
-console.log(`  ${mp3}\n  components/explainers/voice/${file}.json`);
-console.log(`Add  voice: () => import('./voice/${file}.json')  to its entry in components/explainers/registry.ts if it isn't there yet.`);
+  const track: VoiceTrack = { ...draft, src: `/explainers/${slug}/voice.mp3?v=${v}` };
+  mkdirSync('components/explainers/voice', { recursive: true });
+  const file = slug.replace(/\//g, '--'); // hld/url-shortener → hld--url-shortener.json
+  writeFileSync(voiceFile(slug), JSON.stringify(track, null, 1) + '\n');
+
+  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  console.log(`\nVideo length with voice: ${fmt(tl.duration)}`);
+  console.log(`  ${mp3}\n  components/explainers/voice/${file}.json`);
+  console.log(`Add  voice: () => import('./voice/${file}.json')  to its entry in components/explainers/registry.ts if it isn't there yet.`);
+}
+
+if (args.includes('--dry')) {
+  for (const slug of slugs) for (const line of scriptLines((await EXPLAINERS[slug].load()).default)) console.log(toSpeech(line));
+} else {
+  for (const slug of slugs) await voice(slug);
+}

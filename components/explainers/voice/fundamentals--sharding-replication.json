@@ -1,0 +1,218 @@
+{
+ "src": "/explainers/fundamentals/sharding-replication/voice.mp3?v=94b33db891",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Sharding and replication, explained from zero in about six minutes.",
+   "dur": 4.163
+  },
+  {
+   "text": "When one database server is not enough, you split the data, and then you copy each piece.",
+   "dur": 5.106
+  },
+  {
+   "text": "Picture one database with fifty terabytes and two hundred thousand writes a second. No single machine can hold that.",
+   "dur": 6.696
+  },
+  {
+   "text": "So we split the data into pieces called **shards**, and give each shard its own machine. More machines means more capacity.",
+   "dur": 7.145
+  },
+  {
+   "text": "Then we copy every shard to a couple of other machines. That is **replication**: a dead disk loses nothing, and the copies can serve reads.",
+   "dur": 8.364
+  },
+  {
+   "text": "How do you decide which key goes where? One way is by **range**: names A to F on shard one, G to M on shard two, and so on.",
+   "dur": 7.896
+  },
+  {
+   "text": "Range scans are cheap, because neighbouring keys live together.",
+   "dur": 3.492
+  },
+  {
+   "text": "But if the key is a timestamp, every new write lands on the last shard, and that one machine melts.",
+   "dur": 5.563
+  },
+  {
+   "text": "The other way is by **hash**: hash the key, and take it modulo the number of shards.",
+   "dur": 4.892
+  },
+  {
+   "text": "Keys spread evenly, even when they arrive in order.",
+   "dur": 2.841
+  },
+  {
+   "text": "The price: a query over a range of keys has to ask every shard.",
+   "dur": 3.946
+  },
+  {
+   "text": "Hash mod N has a nasty surprise. Here are three keys on four servers.",
+   "dur": 4.494
+  },
+  {
+   "text": "Add a fifth server, and the answer changes for most keys.",
+   "dur": 3.119
+  },
+  {
+   "text": "On average, about eighty percent of all keys now belong somewhere else.",
+   "dur": 4.116
+  },
+  {
+   "text": "Moving forty terabytes just to add one machine is not a plan.",
+   "dur": 3.718
+  },
+  {
+   "text": "**Consistent hashing** fixes this. Picture the whole hash space as a line that wraps around, like a clock.",
+   "dur": 6.041
+  },
+  {
+   "text": "Each server is hashed to a point on it.",
+   "dur": 1.929
+  },
+  {
+   "text": "A key is hashed too, and walks forward to the next server. That server owns it.",
+   "dur": 4.305
+  },
+  {
+   "text": "Now add server D between B and C. Only the keys between B and D change owner.",
+   "dur": 5.423
+  },
+  {
+   "text": "That is about one Nth of the data, instead of most of it.",
+   "dur": 3.59
+  },
+  {
+   "text": "In practice each machine takes about a hundred points, called **virtual nodes**, so load stays even and a new machine takes a small slice from everyone.",
+   "dur": 8.877
+  },
+  {
+   "text": "Another common trick: split the data into many small **logical** shards up front, say four thousand and ninety-six, and place them on a few machines.",
+   "dur": 9.095
+  },
+  {
+   "text": "To grow, add a machine and move whole shards onto it. The keys inside a shard never change.",
+   "dur": 5.606
+  },
+  {
+   "text": "A small map, kept in something like ZooKeeper, says which machine holds each shard.",
+   "dur": 4.606
+  },
+  {
+   "text": "The most important choice is the **shard key**. Pick the field your most common query filters on. Chat messages by conversation, so one conversation lives on one shard.",
+   "dur": 10.406
+  },
+  {
+   "text": "A bad key is the creation time: every new order lands on the same shard.",
+   "dur": 4.329
+  },
+  {
+   "text": "And watch out for **hot partitions**. A celebrity's account can draw millions of reads to a single key.",
+   "dur": 5.882
+  },
+  {
+   "text": "For those, split the key with a suffix, from zero to nine, so ten shards share the load, and read all ten.",
+   "dur": 6.263
+  },
+  {
+   "text": "The most common replication setup has one **leader**. Every write goes to it.",
+   "dur": 4.268
+  },
+  {
+   "text": "The leader streams its change log to **followers**, which apply the same changes in the same order.",
+   "dur": 5.391
+  },
+  {
+   "text": "Reads can go to the followers, so every extra copy adds read capacity.",
+   "dur": 4.451
+  },
+  {
+   "text": "Most followers are asynchronous: fast, but slightly behind. If the leader dies, its last few writes may be lost.",
+   "dur": 6.982
+  },
+  {
+   "text": "A common middle ground is **semi-sync**: wait for one follower to confirm, not all of them. Then a dead leader loses nothing.",
+   "dur": 7.493
+  },
+  {
+   "text": "When the leader stops answering, a follower is promoted. But was the old leader dead, or just paused?",
+   "dur": 5.82
+  },
+  {
+   "text": "The new leader gets a higher **epoch** number: eight instead of seven. Every write it sends carries that number.",
+   "dur": 6.164
+  },
+  {
+   "text": "Now the old leader wakes up from a long pause, still believing it is in charge, and tries to write with epoch seven.",
+   "dur": 6.598
+  },
+  {
+   "text": "Storage has already seen epoch eight, so it rejects the stale write.",
+   "dur": 3.808
+  },
+  {
+   "text": "Two leaders at once is called **split brain**. A number that only goes up, a **fencing token**, keeps it from doing harm.",
+   "dur": 6.784
+  },
+  {
+   "text": "Two other setups. **Multi-leader**: one leader per region, so writes stay local. But two regions can change the same row, and the conflict has to be merged.",
+   "dur": 10.013
+  },
+  {
+   "text": "**Leaderless**, like Cassandra: write to any W replicas, read from R. Stale copies are repaired when they are read, and by syncing in the background.",
+   "dur": 9.133
+  },
+  {
+   "text": "Most systems start with a single leader, and move on only when they must accept writes in many regions.",
+   "dur": 5.834
+  },
+  {
+   "text": "Finally, moving data between shards while the system stays live. First, write to both the old and the new place.",
+   "dur": 6.941
+  },
+  {
+   "text": "Then copy the old data across in the background.",
+   "dur": 2.738
+  },
+  {
+   "text": "Check that both sides match.",
+   "dur": 1.588
+  },
+  {
+   "text": "Move reads over to the new shards, and finally stop writing to the old ones.",
+   "dur": 4.335
+  },
+  {
+   "text": "Every step can be undone until the last one. Plan it before you need it.",
+   "dur": 3.931
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Shard to grow capacity, and replicate for safety and more reads.",
+   "dur": 4.032
+  },
+  {
+   "text": "Range sharding keeps scans cheap. Hash sharding spreads load evenly.",
+   "dur": 4.084
+  },
+  {
+   "text": "Consistent hashing with virtual nodes means adding a node moves only a small slice of the data.",
+   "dur": 5.99
+  },
+  {
+   "text": "Pick the shard key your main query filters on, and split hot keys.",
+   "dur": 3.887
+  },
+  {
+   "text": "Use a leader with followers, and fencing tokens to stop split brain.",
+   "dur": 3.947
+  },
+  {
+   "text": "Now open the consistent hashing ring in this lesson and add a node yourself.",
+   "dur": 4.298
+  }
+ ]
+}

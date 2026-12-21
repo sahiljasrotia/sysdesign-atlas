@@ -10,6 +10,36 @@ export interface ExplainerEntry {
 
 /** Animated explainer videos, keyed by "<track>/<slug>". Scripts are code-split and load on demand. */
 export const EXPLAINERS: Record<string, ExplainerEntry> = {
+  "fundamentals/caching": {
+    minutes: 5,
+    load: () => import("./scripts/caching"),
+    voice: () => import("./voice/fundamentals--caching.json"),
+  },
+  "fundamentals/cap-consistency": {
+    minutes: 5,
+    load: () => import("./scripts/cap-consistency"),
+    voice: () => import("./voice/fundamentals--cap-consistency.json"),
+  },
+  "fundamentals/sharding-replication": {
+    minutes: 6,
+    load: () => import("./scripts/sharding-replication"),
+    voice: () => import("./voice/fundamentals--sharding-replication.json"),
+  },
+  "fundamentals/load-balancing-networking": {
+    minutes: 5,
+    load: () => import("./scripts/load-balancing"),
+    voice: () => import("./voice/fundamentals--load-balancing-networking.json"),
+  },
+  "fundamentals/messaging-streaming": {
+    minutes: 5,
+    load: () => import("./scripts/messaging-streaming"),
+    voice: () => import("./voice/fundamentals--messaging-streaming.json"),
+  },
+  "fundamentals/rate-limiting": {
+    minutes: 6,
+    load: () => import("./scripts/rate-limiting"),
+    voice: () => import("./voice/fundamentals--rate-limiting.json"),
+  },
   "hld/url-shortener": {
     minutes: 6,
     load: () => import("./scripts/url-shortener"),

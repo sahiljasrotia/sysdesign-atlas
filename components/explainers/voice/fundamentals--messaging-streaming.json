@@ -1,0 +1,174 @@
+{
+ "src": "/explainers/fundamentals/messaging-streaming/voice.mp3?v=e52c50fb34",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Queues and streams, explained from zero in about five minutes.",
+   "dur": 3.706
+  },
+  {
+   "text": "They let one service hand work to others, so the work happens later, safely, and only once in effect.",
+   "dur": 6.072
+  },
+  {
+   "text": "When an order is placed, the order service also has to send an email, create an invoice and record analytics.",
+   "dur": 6.487
+  },
+  {
+   "text": "If it calls each one and waits, checkout is slow, and when the invoice service is down, checkout fails.",
+   "dur": 5.697
+  },
+  {
+   "text": "Instead, it publishes one event, order placed, to a queue, and answers the user straight away.",
+   "dur": 5.519
+  },
+  {
+   "text": "Each consumer reads the event in its own time.",
+   "dur": 2.692
+  },
+  {
+   "text": "Checkout stays fast, and a consumer that was down simply catches up when it returns.",
+   "dur": 4.809
+  },
+  {
+   "text": "There are two kinds of tool. A **queue** hands each message to one worker. Once it is done, the message is deleted.",
+   "dur": 6.654
+  },
+  {
+   "text": "That is perfect for sharing out jobs among workers.",
+   "dur": 2.714
+  },
+  {
+   "text": "A **log**, like Kafka, is different. Messages are appended and kept, often for days.",
+   "dur": 5.256
+  },
+  {
+   "text": "Each consumer group just remembers how far it has read: its **offset**. The email group is at six, analytics is at three.",
+   "dur": 7.294
+  },
+  {
+   "text": "So many groups can read the same events, and any of them can rewind and replay history.",
+   "dur": 4.912
+  },
+  {
+   "text": "To scale, a topic is split into **partitions**. Each message has a key, and the key decides the partition.",
+   "dur": 6.418
+  },
+  {
+   "text": "Use the order id as the key, and every event for order seven lands in the same partition, in the order it happened: created, paid, shipped.",
+   "dur": 8.941
+  },
+  {
+   "text": "A consumer group gives each partition to exactly one consumer, so they work in parallel.",
+   "dur": 5.193
+  },
+  {
+   "text": "Two limits. There is no order between partitions, only within one. And consumers beyond the number of partitions sit idle.",
+   "dur": 7.699
+  },
+  {
+   "text": "Now the guarantees. If a consumer saves its offset first and then processes, a crash in between loses the message. That is **at most once**.",
+   "dur": 8.87
+  },
+  {
+   "text": "If it processes first and then saves the offset, a crash in between means the message is processed again. That is **at least once**, and it is the usual choice.",
+   "dur": 9.687
+  },
+  {
+   "text": "So make consumers **idempotent**: record each event id when you handle it, and skip ids you have already seen.",
+   "dur": 6.561
+  },
+  {
+   "text": "At least once delivery plus an idempotent consumer gives you effectively once. True exactly once across systems doesn't exist.",
+   "dur": 7.818
+  },
+  {
+   "text": "Some messages can never succeed, like one with broken JSON. Retrying it forever blocks everything behind it in the partition.",
+   "dur": 8.021
+  },
+  {
+   "text": "So move it aside: to a retry topic that tries again after a minute, then after ten, and finally to a **dead-letter queue**.",
+   "dur": 7.498
+  },
+  {
+   "text": "The main flow keeps moving. Alert when the dead-letter queue is not empty, fix the cause, and replay the messages.",
+   "dur": 6.781
+  },
+  {
+   "text": "A common bug: the service saves the order to its database, then publishes the event.",
+   "dur": 5.27
+  },
+  {
+   "text": "If it crashes in between, the order exists, but no event was ever sent. Nobody gets an email or an invoice.",
+   "dur": 6.962
+  },
+  {
+   "text": "The fix is the **transactional outbox**. Write the order and the event into the same database, in one transaction.",
+   "dur": 6.936
+  },
+  {
+   "text": "A separate relay reads the outbox table and publishes to Kafka. Change data capture can do the same job, by reading the database's log.",
+   "dur": 8.877
+  },
+  {
+   "text": "Either both rows exist, or neither does, so no event is ever lost.",
+   "dur": 4.047
+  },
+  {
+   "text": "Watch **consumer lag**: how many messages are written but not yet read. A growing lag means consumers can't keep up.",
+   "dur": 7.081
+  },
+  {
+   "text": "Lag is the best signal to scale consumers on. Add consumers, up to the number of partitions, and the lag drains.",
+   "dur": 7.071
+  },
+  {
+   "text": "So choose enough partitions up front. Adding more later changes which partition each key goes to, and that can break ordering.",
+   "dur": 7.464
+  },
+  {
+   "text": "Which one to use? **Kafka** for high-volume event streams that many teams read and replay. It takes more work to run.",
+   "dur": 6.979
+  },
+  {
+   "text": "**RabbitMQ** for flexible routing, acknowledgements per message, and priorities.",
+   "dur": 4.997
+  },
+  {
+   "text": "**SQS** for simple job queues with nothing to operate.",
+   "dur": 3.631
+  },
+  {
+   "text": "A simple rule: jobs for workers go on a queue. Events that many teams read, or need to replay, go on a log.",
+   "dur": 6.818
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Publish an event and answer fast. Consumers catch up on their own.",
+   "dur": 3.969
+  },
+  {
+   "text": "A queue gives each message to one worker. A log keeps messages, so many groups can read and replay them.",
+   "dur": 6.405
+  },
+  {
+   "text": "Partition by the key that needs ordering, like the order id.",
+   "dur": 3.486
+  },
+  {
+   "text": "Deliver at least once, make consumers idempotent, and send poison messages to a dead-letter queue.",
+   "dur": 6.001
+  },
+  {
+   "text": "And use an outbox, so the row and the event commit together.",
+   "dur": 3.23
+  },
+  {
+   "text": "Now open the partitions and consumers demo in this lesson, and add a consumer yourself.",
+   "dur": 5.311
+  }
+ ]
+}
