@@ -1,0 +1,130 @@
+{
+ "src": "/explainers/deep-dives/vector-databases/voice.mp3?v=469dda5ed8",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Vector databases, explained from zero in about three minutes.",
+   "dur": 3.781
+  },
+  {
+   "text": "Find documents by meaning, not by exact words.",
+   "dur": 3.177
+  },
+  {
+   "text": "An embedding model turns text, or images, into a long list of numbers: a vector.",
+   "dur": 5.347
+  },
+  {
+   "text": "Texts with similar meaning get vectors that point the same way. Budget airfare to Paris lands right next to cheap flights to Paris…",
+   "dur": 8.053
+  },
+  {
+   "text": "…and tax filing deadlines lands far away.",
+   "dur": 2.356
+  },
+  {
+   "text": "So search means finding the nearest vectors to the query.",
+   "dur": 3.011
+  },
+  {
+   "text": "Exact search compares the query with every vector. Fine for a million, far too slow for a billion.",
+   "dur": 6.125
+  },
+  {
+   "text": "Approximate search gives up a little accuracy for a lot of speed.",
+   "dur": 3.756
+  },
+  {
+   "text": "One way, called IVF, groups the vectors into clusters ahead of time, each with a center point.",
+   "dur": 5.913
+  },
+  {
+   "text": "At query time, find the few centers nearest the query, and search only inside those clusters.",
+   "dur": 5.637
+  },
+  {
+   "text": "Probe more clusters and recall improves, but the search slows down. It's a dial you tune.",
+   "dur": 5.476
+  },
+  {
+   "text": "The other popular index is H N S W, a layered graph.",
+   "dur": 3.881
+  },
+  {
+   "text": "The top layer has few nodes with long links, like highways. Lower layers add more nodes with shorter links. The bottom layer holds every vector.",
+   "dur": 8.577
+  },
+  {
+   "text": "A search starts at the top, hops greedily toward the query, drops a layer, and repeats, zooming in.",
+   "dur": 5.793
+  },
+  {
+   "text": "It gives the best recall for the latency, but the whole graph lives in memory, and it's large.",
+   "dur": 5.634
+  },
+  {
+   "text": "Memory is the cost. A typical vector is seven hundred sixty-eight numbers, about three kilobytes.",
+   "dur": 6.03
+  },
+  {
+   "text": "A billion of them is three terabytes of memory.",
+   "dur": 2.644
+  },
+  {
+   "text": "Quantization shrinks them: eight-bit integers are four times smaller, and product quantization up to thirty-two times.",
+   "dur": 7.162
+  },
+  {
+   "text": "Search the compressed vectors to get candidates, then re-rank the top few with the full vectors to win back accuracy.",
+   "dur": 6.552
+  },
+  {
+   "text": "Filters are the classic trap. Ask for the ten most similar documents for tenant forty-two.",
+   "dur": 5.276
+  },
+  {
+   "text": "Search first and filter after, and only two of the ten belong to that tenant. The user gets two results.",
+   "dur": 6.281
+  },
+  {
+   "text": "Filter during the search instead, with a filter-aware index, or keep a separate partition per tenant.",
+   "dur": 5.778
+  },
+  {
+   "text": "Treat recall as a target you measure on your own data.",
+   "dur": 2.996
+  },
+  {
+   "text": "And when you change embedding models, every vector must be recomputed. Version your indexes.",
+   "dur": 5.531
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Similar meaning becomes nearby vectors.",
+   "dur": 2.428
+  },
+  {
+   "text": "IVF probes only the nearest clusters.",
+   "dur": 2.416
+  },
+  {
+   "text": "H N S W is a layered graph: fast, and hungry for memory.",
+   "dur": 4.21
+  },
+  {
+   "text": "Quantize to save memory, then re-rank with the full vectors.",
+   "dur": 3.61
+  },
+  {
+   "text": "And filter during the search, and version your indexes.",
+   "dur": 2.788
+  },
+  {
+   "text": "Now open the vector search playground in this lesson, and compare recall for IVF and the graph index.",
+   "dur": 6.188
+  }
+ ]
+}

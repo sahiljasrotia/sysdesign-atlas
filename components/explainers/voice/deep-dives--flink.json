@@ -1,0 +1,134 @@
+{
+ "src": "/explainers/deep-dives/flink/voice.mp3?v=f5d9e77acf",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Flink and stream processing, explained from zero in about three minutes.",
+   "dur": 4.227
+  },
+  {
+   "text": "Count clicks per ad, per minute, correctly, while events arrive late and machines crash.",
+   "dur": 4.641
+  },
+  {
+   "text": "A Flink job is a graph of operators, each running as parallel subtasks.",
+   "dur": 4.49
+  },
+  {
+   "text": "Key the stream by ad, and every click for one ad goes to the same subtask.",
+   "dur": 4.443
+  },
+  {
+   "text": "That subtask keeps the ad's running count as local state.",
+   "dur": 3.265
+  },
+  {
+   "text": "No database round trip per event. State sits right next to the code, which is why Flink is fast.",
+   "dur": 6.053
+  },
+  {
+   "text": "Events arrive out of order. A phone in a tunnel sends a click that happened at ten o'clock, long after newer clicks have arrived.",
+   "dur": 7.359
+  },
+  {
+   "text": "So count by event time, when the click happened, not when it arrived.",
+   "dur": 3.688
+  },
+  {
+   "text": "Each one-minute window stays open while events trickle in.",
+   "dur": 3.242
+  },
+  {
+   "text": "A watermark tracks progress: the newest event time seen, minus a few seconds of slack.",
+   "dur": 5.193
+  },
+  {
+   "text": "When the watermark passes ten oh one, Flink declares that minute complete and closes the window.",
+   "dur": 5.478
+  },
+  {
+   "text": "And events later than the watermark? A click that happened at ten o'clock and fifty seconds arrives twenty seconds after its window closed.",
+   "dur": 7.943
+  },
+  {
+   "text": "Within the allowed lateness, the window fires again with a corrected count.",
+   "dur": 4.11
+  },
+  {
+   "text": "Later than that, the event goes to a side output, for a batch fix or an alert.",
+   "dur": 4.429
+  },
+  {
+   "text": "The watermark delay is the dial: wait longer for more complete results, or answer sooner and correct later.",
+   "dur": 6.197
+  },
+  {
+   "text": "And one idle partition can hold back the watermark for the whole job, so mark idle sources.",
+   "dur": 5.614
+  },
+  {
+   "text": "For fault tolerance, Flink takes checkpoints. A barrier flows through the job along with the events.",
+   "dur": 5.732
+  },
+  {
+   "text": "As it passes, each operator snapshots its state, and the source records its Kafka offsets, all into durable storage.",
+   "dur": 7.356
+  },
+  {
+   "text": "If a machine crashes, the job restores checkpoint forty-one and rewinds Kafka to the matching offsets.",
+   "dur": 6.253
+  },
+  {
+   "text": "So each event counts exactly once in the restored state.",
+   "dur": 3.188
+  },
+  {
+   "text": "For exactly once all the way to the output, the sink must be transactional, committing with each checkpoint, or idempotent.",
+   "dur": 7.091
+  },
+  {
+   "text": "Hot keys hurt here too. If one ad gets sixty percent of clicks, one subtask does sixty percent of the work.",
+   "dur": 6.599
+  },
+  {
+   "text": "It falls behind, and backpressure slows the entire pipeline, while the other subtasks sit idle.",
+   "dur": 5.655
+  },
+  {
+   "text": "Pre-aggregate before the key-by, or salt the hot key and merge the partial counts later.",
+   "dur": 4.992
+  },
+  {
+   "text": "And very large state lives in RocksDB, with incremental checkpoints.",
+   "dur": 4.528
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Keying the stream puts each key's state on one subtask.",
+   "dur": 2.967
+  },
+  {
+   "text": "Count by event time, not arrival time.",
+   "dur": 2.499
+  },
+  {
+   "text": "Watermarks close windows, and lateness is a dial.",
+   "dur": 2.806
+  },
+  {
+   "text": "Checkpoints plus replay give exactly-once state.",
+   "dur": 2.846
+  },
+  {
+   "text": "And hot keys cause backpressure, so pre-aggregate them.",
+   "dur": 3.102
+  },
+  {
+   "text": "Now open the Flink playground in this lesson, and send late events into a closed window.",
+   "dur": 5.071
+  }
+ ]
+}

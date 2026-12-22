@@ -1,0 +1,130 @@
+{
+ "src": "/explainers/deep-dives/log-structured-storage/voice.mp3?v=d7d83b8229",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Log-structured storage, explained from zero in about three minutes.",
+   "dur": 3.959
+  },
+  {
+   "text": "What if the database were nothing but a file you only ever append to?",
+   "dur": 3.839
+  },
+  {
+   "text": "The simplest possible database is a log. Every write is appended to the end of a file.",
+   "dur": 5.3
+  },
+  {
+   "text": "Update user one, and the new value is just appended. The newer entry wins.",
+   "dur": 4.431
+  },
+  {
+   "text": "A delete appends a tombstone.",
+   "dur": 1.59
+  },
+  {
+   "text": "Appending is the fastest thing a disk can do, and nothing is ever overwritten.",
+   "dur": 4.252
+  },
+  {
+   "text": "The question is how to read.",
+   "dur": 1.574
+  },
+  {
+   "text": "Bitcask answers with a hash map in memory, called the keydir.",
+   "dur": 3.428
+  },
+  {
+   "text": "For every key, it stores which file holds the latest value, the offset, and the size.",
+   "dur": 5.245
+  },
+  {
+   "text": "A write appends to the file and updates the map. A read is a single disk seek, often served from the page cache.",
+   "dur": 6.746
+  },
+  {
+   "text": "And a key that doesn't exist is answered from memory alone.",
+   "dur": 3.205
+  },
+  {
+   "text": "Overwrites and deletes leave dead entries behind, so old files fill up with garbage.",
+   "dur": 4.934
+  },
+  {
+   "text": "A background merge reads the closed files, keeps only the newest value for each live key, and writes a fresh, compact file.",
+   "dur": 7.505
+  },
+  {
+   "text": "It also writes a hint file, a ready-made copy of the keydir, so restarts are fast.",
+   "dur": 5.27
+  },
+  {
+   "text": "The active file keeps taking writes the whole time.",
+   "dur": 2.749
+  },
+  {
+   "text": "When the process crashes, the in-memory keydir is gone.",
+   "dur": 3.297
+  },
+  {
+   "text": "Loading the hint files rebuilds it in seconds.",
+   "dur": 2.532
+  },
+  {
+   "text": "Without them, the database scans every data file from start to end.",
+   "dur": 3.906
+  },
+  {
+   "text": "An entry that was only half written when the crash hit fails its checksum and is dropped.",
+   "dur": 4.788
+  },
+  {
+   "text": "The log is the truth. The keydir is only a cache of where things are.",
+   "dur": 4.005
+  },
+  {
+   "text": "Two limits. Every key must fit in memory: two hundred million keys need around sixteen gigabytes.",
+   "dur": 5.938
+  },
+  {
+   "text": "And a hash map has no order, so there are no range queries.",
+   "dur": 3.341
+  },
+  {
+   "text": "Sort each file by key, and you get SSTables. Add a memtable and background merging, and you have an LSM tree.",
+   "dur": 7.24
+  },
+  {
+   "text": "Logs show up everywhere: write-ahead logs, Kafka partitions, event sourcing. Append-only is the foundation.",
+   "dur": 6.922
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Writes are appends, and the newest entry wins.",
+   "dur": 2.606
+  },
+  {
+   "text": "The keydir in memory makes every read one seek.",
+   "dur": 2.971
+  },
+  {
+   "text": "Merging keeps only live keys, and hint files speed up restarts.",
+   "dur": 4.017
+  },
+  {
+   "text": "But every key must fit in memory, and there are no range queries.",
+   "dur": 3.472
+  },
+  {
+   "text": "Sort the files, and you're on the road to SSTables and LSM trees.",
+   "dur": 4.376
+  },
+  {
+   "text": "Now open the storage engine playground in this lesson, and compare an append-only log with a B-tree.",
+   "dur": 5.721
+  }
+ ]
+}

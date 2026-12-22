@@ -1,0 +1,122 @@
+{
+ "src": "/explainers/deep-dives/temporal/voice.mp3?v=69a1f1628d",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Temporal and durable workflows, explained from zero in about three minutes.",
+   "dur": 4.412
+  },
+  {
+   "text": "Charge, reserve, ship: a process that must finish, even when servers don't.",
+   "dur": 4.413
+  },
+  {
+   "text": "An order flow: charge the card, reserve stock, ship. Done by hand, it needs a status column…",
+   "dur": 5.743
+  },
+  {
+   "text": "…a cron job that finds stuck orders, retry counters, a queue per step, and refunds when a later step fails.",
+   "dur": 6.615
+  },
+  {
+   "text": "Every team rebuilds that plumbing, and every copy has its own bugs.",
+   "dur": 3.84
+  },
+  {
+   "text": "Durable execution flips it around. Write the steps as ordinary code, and let the platform remember where you are.",
+   "dur": 6.88
+  },
+  {
+   "text": "In Temporal, the workflow is just a function: charge, reserve, ship.",
+   "dur": 3.943
+  },
+  {
+   "text": "As it runs, the platform records an event history of every completed step.",
+   "dur": 4.468
+  },
+  {
+   "text": "Now the worker crashes in the middle of shipping.",
+   "dur": 2.238
+  },
+  {
+   "text": "Another worker picks it up and replays the history. Charge and reserve aren't run again. Their results come straight from the history, and the code resumes at ship.",
+   "dur": 9.521
+  },
+  {
+   "text": "That's why workflow code must be deterministic: no random numbers, clocks or network calls directly. Those belong in activities.",
+   "dur": 8.432
+  },
+  {
+   "text": "Side effects live in activities: calls to payment providers, databases, email.",
+   "dur": 5.203
+  },
+  {
+   "text": "Each has a declarative retry policy and timeouts. No retry loops in your code.",
+   "dur": 5.101
+  },
+  {
+   "text": "But a retry can repeat a call that actually succeeded, when only the reply was lost.",
+   "dur": 5.073
+  },
+  {
+   "text": "So activities must be idempotent. Pass an idempotency key, and the provider returns the same charge instead of a second one.",
+   "dur": 7.709
+  },
+  {
+   "text": "Timers are durable too. Sleep for seven days, and nothing is held in memory meanwhile. Deploys and crashes don't matter.",
+   "dur": 7.418
+  },
+  {
+   "text": "If the user confirms in the meantime, a signal tells the workflow, and the reminder is skipped.",
+   "dur": 5.37
+  },
+  {
+   "text": "Signals push events in, queries read state out, and a human approval that takes a week becomes a few lines of code.",
+   "dur": 6.989
+  },
+  {
+   "text": "Multi-step failures use sagas. Charge succeeds, reserve succeeds, and shipping fails for good.",
+   "dur": 6.243
+  },
+  {
+   "text": "After each successful step, the workflow registered a compensation. Now they run in reverse: release the stock…",
+   "dur": 6.979
+  },
+  {
+   "text": "…then refund the card.",
+   "dur": 1.189
+  },
+  {
+   "text": "And when you change workflow code, version it, because workflows already in flight will replay along the old path.",
+   "dur": 6.563
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Write workflows as code, backed by a durable event history.",
+   "dur": 3.747
+  },
+  {
+   "text": "After a crash, replay resumes the workflow without redoing finished steps.",
+   "dur": 4.231
+  },
+  {
+   "text": "Activities get retries and timeouts, and must be idempotent.",
+   "dur": 3.581
+  },
+  {
+   "text": "Timers and signals are durable too.",
+   "dur": 2.006
+  },
+  {
+   "text": "And sagas compensate in reverse order.",
+   "dur": 2.22
+  },
+  {
+   "text": "Now open the workflow playground in this lesson, and crash the worker between charge and ship.",
+   "dur": 5.193
+  }
+ ]
+}

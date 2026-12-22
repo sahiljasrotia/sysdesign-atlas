@@ -1,0 +1,122 @@
+{
+ "src": "/explainers/deep-dives/cdc/voice.mp3?v=90018a7d37",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Change data capture and the outbox, explained from zero in about three minutes.",
+   "dur": 4.832
+  },
+  {
+   "text": "How do caches, search and other services learn that the database changed?",
+   "dur": 4.179
+  },
+  {
+   "text": "An app saves an order and then publishes an event. Two writes, to two systems.",
+   "dur": 4.517
+  },
+  {
+   "text": "The commit succeeds, and then the app crashes before publishing.",
+   "dur": 3.373
+  },
+  {
+   "text": "The order exists, but search, email and analytics never hear about it.",
+   "dur": 3.954
+  },
+  {
+   "text": "Publish first instead, and a rolled-back transaction leaves an event for an order that doesn't exist. Retries can't fix this, because nobody knows which write happened.",
+   "dur": 10.049
+  },
+  {
+   "text": "The transactional outbox fixes it. Insert the event into an outbox table, in the same transaction as the order.",
+   "dur": 7.006
+  },
+  {
+   "text": "Now the order and its event commit together, or not at all.",
+   "dur": 3.157
+  },
+  {
+   "text": "A relay reads new outbox rows and publishes them.",
+   "dur": 3.225
+  },
+  {
+   "text": "If the relay crashes after publishing but before marking a row done, it publishes again. So delivery is at least once.",
+   "dur": 7.281
+  },
+  {
+   "text": "Log-based change data capture goes one step further. The database already writes every change to its log, for replication.",
+   "dur": 7.702
+  },
+  {
+   "text": "A connector like Debezium reads that log through a replication slot and publishes every committed change, in commit order.",
+   "dur": 7.28
+  },
+  {
+   "text": "It captures changes from any code path, even a manual fix typed into a console. No app changes needed.",
+   "dur": 6.943
+  },
+  {
+   "text": "A new consumer starts with a snapshot of the table, then follows the stream.",
+   "dur": 4.118
+  },
+  {
+   "text": "Consumers have two jobs. Events are keyed by the row's primary key, so changes to one row stay in order.",
+   "dur": 6.702
+  },
+  {
+   "text": "But with at-least-once delivery, version seven of row forty-two may arrive twice.",
+   "dur": 4.741
+  },
+  {
+   "text": "So apply changes conditionally: only if the incoming version is newer than what you have.",
+   "dur": 5.352
+  },
+  {
+   "text": "Then duplicates and replays do no harm. Consumers must be idempotent.",
+   "dur": 4.463
+  },
+  {
+   "text": "Operating CDC has one big trap. A replication slot makes the database keep its log until the connector has read it.",
+   "dur": 7.946
+  },
+  {
+   "text": "Stop the connector for three days, and the log keeps growing until the primary's disk is full. The source database goes down.",
+   "dur": 7.192
+  },
+  {
+   "text": "Alert on slot lag, cap how much log a slot may keep, and be ready to re-snapshot if a slot has to be dropped.",
+   "dur": 6.808
+  },
+  {
+   "text": "And schema changes flow through too, so use a schema registry and only compatible changes.",
+   "dur": 5.837
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Two writes to two systems will eventually diverge.",
+   "dur": 2.956
+  },
+  {
+   "text": "The outbox puts the event in the same transaction as the data.",
+   "dur": 3.668
+  },
+  {
+   "text": "Log-based CDC publishes every committed change, in order.",
+   "dur": 3.778
+  },
+  {
+   "text": "Consumers must be idempotent, keyed by primary key.",
+   "dur": 3.31
+  },
+  {
+   "text": "And watch slot lag before it fills the disk.",
+   "dur": 2.412
+  },
+  {
+   "text": "Now open the CDC playground in this lesson, and crash the app between the commit and the publish.",
+   "dur": 5.809
+  }
+ ]
+}

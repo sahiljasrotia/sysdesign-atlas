@@ -1,0 +1,138 @@
+{
+ "src": "/explainers/deep-dives/dynamodb/voice.mp3?v=187ba0e271",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "DynamoDB, explained from zero in about three minutes.",
+   "dur": 3.609
+  },
+  {
+   "text": "Single-digit millisecond reads at any scale, as long as you respect its limits.",
+   "dur": 4.804
+  },
+  {
+   "text": "Every DynamoDB item has a partition key, which is hashed to pick a partition, and an optional sort key that orders items inside it.",
+   "dur": 8.606
+  },
+  {
+   "text": "So one user's profile and orders can live together, sorted by date.",
+   "dur": 3.939
+  },
+  {
+   "text": "Orders for user forty-two in December is then a single query: that partition key, and sort keys starting with the month.",
+   "dur": 7.057
+  },
+  {
+   "text": "That's single-table design: shape the keys so every access pattern is one query. Know your queries before you build the table.",
+   "dur": 7.71
+  },
+  {
+   "text": "Under the hood, a table is split into partitions. Each one has a ceiling: roughly a thousand writes and three thousand reads per second, and about ten gigabytes.",
+   "dur": 9.492
+  },
+  {
+   "text": "The table might be provisioned for forty thousand writes a second and use only six thousand.",
+   "dur": 5.121
+  },
+  {
+   "text": "Yet if one key takes all the traffic, its partition throttles anyway.",
+   "dur": 3.957
+  },
+  {
+   "text": "Capacity is spread over partitions, so the key design has to spread the traffic too.",
+   "dur": 5.04
+  },
+  {
+   "text": "The fix is write sharding.",
+   "dur": 1.443
+  },
+  {
+   "text": "Instead of one partition key, append a random suffix from zero to nine. Writes now land on ten partitions.",
+   "dur": 7.006
+  },
+  {
+   "text": "Reads query all ten suffixes in parallel and merge the results.",
+   "dur": 4.011
+  },
+  {
+   "text": "Same trap with dates: if today's date is the partition key, today's partition takes every write. Put the time in the sort key instead.",
+   "dur": 8.302
+  },
+  {
+   "text": "On-demand mode absorbs sudden spikes. Provisioned capacity with auto scaling is cheaper for steady traffic, but takes minutes to react.",
+   "dur": 8.697
+  },
+  {
+   "text": "For concurrency, DynamoDB gives you conditional writes.",
+   "dur": 3.678
+  },
+  {
+   "text": "Create the order only if that key doesn't exist yet. A retry with the same ID then can't create a duplicate.",
+   "dur": 6.84
+  },
+  {
+   "text": "Or update the seat only if its version is still the one you read. Two buyers race, one wins, the other retries.",
+   "dur": 6.906
+  },
+  {
+   "text": "That's compare-and-set, the base of idempotency and optimistic locking.",
+   "dur": 4.197
+  },
+  {
+   "text": "There are atomic counters, and transactions across up to a hundred items, at twice the cost.",
+   "dur": 5.368
+  },
+  {
+   "text": "And streams emit every change in order, to feed caches, search and other services.",
+   "dur": 5.085
+  },
+  {
+   "text": "A few gotchas. A scan reads the whole table and burns capacity. Production paths should always query.",
+   "dur": 6.327
+  },
+  {
+   "text": "Secondary indexes are updated asynchronously, so they're eventually consistent, and a hot index can even throttle the table's writes.",
+   "dur": 7.981
+  },
+  {
+   "text": "Items are capped at four hundred kilobytes. Put blobs in object storage and keep a pointer.",
+   "dur": 5.585
+  },
+  {
+   "text": "And global tables resolve conflicts by last writer wins, so don't update the same item in two regions at once.",
+   "dur": 6.916
+  },
+  {
+   "text": "You fix your access patterns up front, and in exchange there are no servers to run.",
+   "dur": 4.637
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "The partition key spreads data, and the sort key orders it.",
+   "dur": 3.243
+  },
+  {
+   "text": "Every access pattern should be one query.",
+   "dur": 2.092
+  },
+  {
+   "text": "A hot key needs write sharding with suffixes.",
+   "dur": 2.47
+  },
+  {
+   "text": "Conditional writes give you idempotency and optimistic locking.",
+   "dur": 3.816
+  },
+  {
+   "text": "Secondary indexes are asynchronous, and production code never scans.",
+   "dur": 3.984
+  },
+  {
+   "text": "Now open the DynamoDB playground in this lesson, and send a celebrity's writes to a single key.",
+   "dur": 5.857
+  }
+ ]
+}

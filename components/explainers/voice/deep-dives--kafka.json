@@ -1,0 +1,134 @@
+{
+ "src": "/explainers/deep-dives/kafka/voice.mp3?v=9a0b9ea4c7",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Kafka, the distributed commit log, explained from zero in about three minutes.",
+   "dur": 4.812
+  },
+  {
+   "text": "Order events pour in faster than any one service can handle them.",
+   "dur": 3.528
+  },
+  {
+   "text": "A Kafka topic is split into partitions. Each partition is an append-only log, and every record gets the next offset.",
+   "dur": 7.48
+  },
+  {
+   "text": "The producer picks the partition, usually by hashing the key.",
+   "dur": 3.494
+  },
+  {
+   "text": "So every event for order forty-two lands in the same partition, in the order it was written.",
+   "dur": 5.187
+  },
+  {
+   "text": "And records aren't deleted when someone reads them. They stay until retention expires them, so any consumer can replay.",
+   "dur": 7.371
+  },
+  {
+   "text": "Consumers join a consumer group, and the group splits the partitions between them. One partition goes to exactly one consumer in the group.",
+   "dur": 8.418
+  },
+  {
+   "text": "So the number of partitions caps the group's parallelism. A fourth consumer here would sit idle.",
+   "dur": 5.565
+  },
+  {
+   "text": "Another group, say search indexing, reads the same log with its own offsets. Groups never compete.",
+   "dur": 5.893
+  },
+  {
+   "text": "Lag is the gap between the newest offset and the group's committed offset. When it keeps growing, add consumers.",
+   "dur": 6.464
+  },
+  {
+   "text": "Each partition has a leader and followers on other brokers. Followers that are caught up form the in-sync replica set.",
+   "dur": 6.856
+  },
+  {
+   "text": "The producer's acks setting decides when a write counts. Acks zero: fire and forget.",
+   "dur": 5.123
+  },
+  {
+   "text": "Acks one: the leader has it, but it's gone if the leader dies before the followers copy it.",
+   "dur": 4.941
+  },
+  {
+   "text": "Acks all: every in-sync replica has it.",
+   "dur": 2.383
+  },
+  {
+   "text": "The standard durable setup is three replicas, acks all, and a minimum of two in sync. Kafka would rather refuse a write than risk it.",
+   "dur": 8.211
+  },
+  {
+   "text": "When a broker dies, the new leader comes from the in-sync set, so acknowledged data survives.",
+   "dur": 5.263
+  },
+  {
+   "text": "Now delivery. If a consumer commits its offset after processing, a crash in between means the batch is processed again. That's at-least-once.",
+   "dur": 8.94
+  },
+  {
+   "text": "Commit before processing, and a crash loses the batch instead. That's at-most-once.",
+   "dur": 5.044
+  },
+  {
+   "text": "Duplicates are the price of not losing data, so consumers must be idempotent. Record each event ID, and ignore one you've already applied.",
+   "dur": 9.096
+  },
+  {
+   "text": "And a message that always fails would block its partition forever. Retry it a few times, then move it to a retry topic, and finally to a dead-letter topic with an alert.",
+   "dur": 10.531
+  },
+  {
+   "text": "One bad message must never stall everything behind it.",
+   "dur": 3.181
+  },
+  {
+   "text": "Partitions are also where scaling hurts. A celebrity key sends all its events to one partition.",
+   "dur": 5.899
+  },
+  {
+   "text": "Adding consumers can't help, because one partition is read by one consumer. Salt the key, or split the entity.",
+   "dur": 6.799
+  },
+  {
+   "text": "And adding partitions later changes hash mod N, so keys move and per-key ordering breaks. Choose plenty of partitions up front.",
+   "dur": 7.893
+  },
+  {
+   "text": "Kafka itself is fast because it writes sequentially, leans on the page cache, and batches and compresses records.",
+   "dur": 6.737
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "A topic is a set of partitions, each an append-only log with offsets.",
+   "dur": 4.331
+  },
+  {
+   "text": "The same key goes to the same partition, so it stays in order.",
+   "dur": 3.502
+  },
+  {
+   "text": "Consumer groups split the partitions, and lag tells you when to scale.",
+   "dur": 3.832
+  },
+  {
+   "text": "For durability: acks all, three replicas, and at least two in sync.",
+   "dur": 3.95
+  },
+  {
+   "text": "Expect at-least-once delivery, make consumers idempotent, and park poison messages in a dead-letter topic.",
+   "dur": 6.7
+  },
+  {
+   "text": "Now open the Kafka playground in this lesson, and kill the leader broker with acks set to one.",
+   "dur": 5.323
+  }
+ ]
+}

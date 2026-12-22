@@ -1,0 +1,114 @@
+{
+ "src": "/explainers/deep-dives/elasticsearch/voice.mp3?v=f1812e9c0a",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Elasticsearch, explained from zero in about three minutes.",
+   "dur": 3.378
+  },
+  {
+   "text": "Search a hundred million products by any words, in milliseconds.",
+   "dur": 3.663
+  },
+  {
+   "text": "Elasticsearch is built on an inverted index.",
+   "dur": 2.531
+  },
+  {
+   "text": "Text is analyzed first: split into words, lowercased, stop words dropped, and each word reduced to its stem. Running shoes becomes run and shoe.",
+   "dur": 9.71
+  },
+  {
+   "text": "The index maps every term to the list of documents that contain it.",
+   "dur": 3.8
+  },
+  {
+   "text": "So a search for shoe reads one short list instead of scanning every document.",
+   "dur": 4.627
+  },
+  {
+   "text": "The catch: indexing and searching must use the same analyzer, or shoes and shoe never meet.",
+   "dur": 5.714
+  },
+  {
+   "text": "An index is split into primary shards, each with replicas on other nodes. A document's shard comes from a hash of its ID.",
+   "dur": 7.768
+  },
+  {
+   "text": "A search goes to one copy of every shard. Each shard returns its own top ten.",
+   "dur": 4.918
+  },
+  {
+   "text": "The coordinator merges them into the best ten overall, then fetches those documents.",
+   "dur": 4.806
+  },
+  {
+   "text": "The number of primary shards is fixed when the index is created. Replicas add read capacity and survive node loss.",
+   "dur": 7.659
+  },
+  {
+   "text": "Aim for shards of tens of gigabytes. Thousands of tiny shards waste memory and slow every search.",
+   "dur": 6.234
+  },
+  {
+   "text": "Elasticsearch shouldn't be your source of truth. Feed it from the database with change data capture.",
+   "dur": 5.364
+  },
+  {
+   "text": "New documents sit in a buffer and become searchable on the next refresh, about once a second. So a product added just now may not show up yet.",
+   "dur": 8.334
+  },
+  {
+   "text": "Treat the index as a derived read model. If it breaks, rebuild it from the database.",
+   "dur": 5.109
+  },
+  {
+   "text": "Changing a field's mapping usually means reindexing. Build version two beside version one, then switch an alias, with no downtime.",
+   "dur": 8.391
+  },
+  {
+   "text": "When a node dies, replicas on other nodes are promoted and the cluster turns yellow. With no replicas, some shards are simply missing: red, and results are partial.",
+   "dur": 10.172
+  },
+  {
+   "text": "Deep pagination is the other trap. Asking for page one thousand makes every shard sort and return over ten thousand hits.",
+   "dur": 8.052
+  },
+  {
+   "text": "Instead, use search after with a point in time. Each page continues from the last hit.",
+   "dur": 5.303
+  },
+  {
+   "text": "And watch for mapping explosions, where thousands of dynamic fields eat the cluster's memory.",
+   "dur": 5.453
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Text is analyzed into terms, and the inverted index maps each term to its documents.",
+   "dur": 5.267
+  },
+  {
+   "text": "Searches scatter to every shard and gather the top hits.",
+   "dur": 3.208
+  },
+  {
+   "text": "New documents are searchable after a refresh, about a second.",
+   "dur": 3.5
+  },
+  {
+   "text": "Keep it a derived read model, fed by change data capture.",
+   "dur": 3.487
+  },
+  {
+   "text": "And page with search after, not huge offsets.",
+   "dur": 2.756
+  },
+  {
+   "text": "Now open the Elasticsearch playground in this lesson, and page deep into the results.",
+   "dur": 4.929
+  }
+ ]
+}

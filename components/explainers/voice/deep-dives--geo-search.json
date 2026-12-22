@@ -1,0 +1,122 @@
+{
+ "src": "/explainers/deep-dives/geo-search/voice.mp3?v=8e598bfa87",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Proximity search, explained from zero in about three minutes.",
+   "dur": 3.556
+  },
+  {
+   "text": "Restaurants near me, drivers near me: fast, for millions of people.",
+   "dur": 4.022
+  },
+  {
+   "text": "The naive search computes the distance to every place and sorts.",
+   "dur": 3.686
+  },
+  {
+   "text": "Fifty million rows, for every single search. Far too slow.",
+   "dur": 3.563
+  },
+  {
+   "text": "Separate indexes on latitude and longitude don't help much. Each one matches a thin stripe around the whole planet.",
+   "dur": 7.039
+  },
+  {
+   "text": "What we need is a single key where nearby places sort next to each other.",
+   "dur": 3.853
+  },
+  {
+   "text": "A geohash interleaves the bits of latitude and longitude and writes them as a short string.",
+   "dur": 5.368
+  },
+  {
+   "text": "Each extra character narrows the cell: from a huge region down to a city block.",
+   "dur": 4.754
+  },
+  {
+   "text": "Five characters is about a five kilometer cell, six about one, seven about a hundred and fifty meters.",
+   "dur": 6.406
+  },
+  {
+   "text": "Places in the same cell share a prefix, so a plain B-tree or key-value store can find them with a prefix scan.",
+   "dur": 6.964
+  },
+  {
+   "text": "Here's the classic bug. You stand near the edge of your cell.",
+   "dur": 3.146
+  },
+  {
+   "text": "The closest pizza is eighty meters away, but across the border, in the next cell. Searching only your cell misses it.",
+   "dur": 6.726
+  },
+  {
+   "text": "So always search your cell and its eight neighbors, then compute exact distances for that short list.",
+   "dur": 5.439
+  },
+  {
+   "text": "And pick a cell size close to the search radius, so nine cells cover it.",
+   "dur": 4.046
+  },
+  {
+   "text": "Fixed cells struggle with uneven density. A downtown cell can hold thousands of places, while a rural one holds none.",
+   "dur": 7.344
+  },
+  {
+   "text": "A quadtree splits any cell that gets too full into four, so downtown gets tiny cells and the countryside stays coarse.",
+   "dur": 7.211
+  },
+  {
+   "text": "Hexagon grids like H3 make every neighbor the same distance away, which keeps radius math simple.",
+   "dur": 6.509
+  },
+  {
+   "text": "Quadtrees suit uneven data that rarely moves. For things that move constantly, updating the tree gets expensive.",
+   "dur": 7.233
+  },
+  {
+   "text": "Moving objects are different. Half a million drivers each send a location every few seconds.",
+   "dur": 5.516
+  },
+  {
+   "text": "Keep live positions in memory, in something like Redis geo sets, sharded by city.",
+   "dur": 5.015
+  },
+  {
+   "text": "Each location expires after thirty seconds, so a driver who goes offline simply disappears from searches.",
+   "dur": 6.598
+  },
+  {
+   "text": "Write the location history separately and asynchronously, for trips, billing and analytics.",
+   "dur": 5.206
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Find one key where nearby places sort together.",
+   "dur": 2.745
+  },
+  {
+   "text": "With a geohash, a shared prefix means the same cell.",
+   "dur": 3.068
+  },
+  {
+   "text": "Always search the cell and its eight neighbors.",
+   "dur": 2.345
+  },
+  {
+   "text": "Quadtrees and hexagon grids handle uneven density.",
+   "dur": 3.34
+  },
+  {
+   "text": "And keep moving objects in memory with expiry, and their history somewhere else.",
+   "dur": 4.455
+  },
+  {
+   "text": "Now open the geo search playground in this lesson, and stand right at a cell edge.",
+   "dur": 4.73
+  }
+ ]
+}

@@ -1,0 +1,118 @@
+{
+ "src": "/explainers/deep-dives/probabilistic-structures/voice.mp3?v=ac1030239a",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Data structures for big data, explained from zero in about three minutes.",
+   "dur": 4.362
+  },
+  {
+   "text": "Answer questions about billions of items with a few kilobytes, if you can live with a small error.",
+   "dur": 5.603
+  },
+  {
+   "text": "A Bloom filter is an array of bits, all zero at first.",
+   "dur": 3.289
+  },
+  {
+   "text": "To add alice, hash her name a few times and set those bits: two, five and nine.",
+   "dur": 4.652
+  },
+  {
+   "text": "To check bob, hash him the same way. Bit one is still zero, so bob was definitely never added.",
+   "dur": 5.885
+  },
+  {
+   "text": "Carol happens to hash to two, five and nine, all set by alice. The filter says probably. That's a false positive.",
+   "dur": 7.212
+  },
+  {
+   "text": "So a zero means definitely not there, and all ones means probably there. False positives, but never false negatives.",
+   "dur": 7.102
+  },
+  {
+   "text": "They're tiny. About ten bits per item gives a one percent false positive rate.",
+   "dur": 4.799
+  },
+  {
+   "text": "A billion URLs fit in about one gigabyte, instead of a hundred.",
+   "dur": 4.043
+  },
+  {
+   "text": "Databases use them to skip disk reads for keys that aren't in a file. Crawlers check whether they've seen a URL. Caches block lookups for IDs that don't exist.",
+   "dur": 10.088
+  },
+  {
+   "text": "One limit: you can't remove an item, because its bits may be shared. Counting or cuckoo filters handle deletes.",
+   "dur": 6.795
+  },
+  {
+   "text": "A Count-Min sketch counts how often things appear. It's a small grid: a few rows of counters.",
+   "dur": 5.494
+  },
+  {
+   "text": "Each new item increments one counter in every row, picked by that row's hash function.",
+   "dur": 5.098
+  },
+  {
+   "text": "To estimate world cup's count, read its counter in each row: five, seven and six.",
+   "dur": 5.063
+  },
+  {
+   "text": "Other items share some of those counters, which only ever adds. So the smallest of the three is the best estimate: five.",
+   "dur": 7.204
+  },
+  {
+   "text": "It can overestimate but never underestimate, and it's perfect for heavy hitters: trending hashtags, hot keys, rate limits for millions of keys.",
+   "dur": 9.069
+  },
+  {
+   "text": "HyperLogLog counts distinct items, like unique visitors.",
+   "dur": 3.805
+  },
+  {
+   "text": "Hash each visitor and look at the leading zeros. A hash starting with seven zeros is rare, about one in a hundred twenty-eight.",
+   "dur": 7.654
+  },
+  {
+   "text": "So the longest run of zeros you've seen hints at how many different visitors there were. Averaging over many registers makes it precise.",
+   "dur": 8.002
+  },
+  {
+   "text": "Twelve kilobytes gives under one percent error, even for billions.",
+   "dur": 3.702
+  },
+  {
+   "text": "And sketches merge. A hundred servers each keep one, and you combine them for the total, or add up days into a week.",
+   "dur": 6.844
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "A Bloom filter says definitely not, or probably yes.",
+   "dur": 3.331
+  },
+  {
+   "text": "About ten bits per item gives one percent false positives.",
+   "dur": 3.594
+  },
+  {
+   "text": "Count-Min takes the smallest counter, and only overestimates.",
+   "dur": 3.531
+  },
+  {
+   "text": "HyperLogLog counts distinct items in twelve kilobytes.",
+   "dur": 3.607
+  },
+  {
+   "text": "And sketches merge across servers and days.",
+   "dur": 2.516
+  },
+  {
+   "text": "Now open the sketches playground in this lesson, and shrink the Bloom filter until false positives climb.",
+   "dur": 6.093
+  }
+ ]
+}

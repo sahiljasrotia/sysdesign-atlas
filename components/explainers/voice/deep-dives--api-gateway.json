@@ -1,0 +1,122 @@
+{
+ "src": "/explainers/deep-dives/api-gateway/voice.mp3?v=3cb2f95af8",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "The API gateway, explained from zero in about three minutes.",
+   "dur": 3.837
+  },
+  {
+   "text": "Every request passes through it, so it can protect everything behind it, or sink it.",
+   "dur": 4.514
+  },
+  {
+   "text": "Every request from every client enters through the gateway.",
+   "dur": 3.068
+  },
+  {
+   "text": "It routes each one to the right service.",
+   "dur": 1.95
+  },
+  {
+   "text": "On the way, it terminates TLS, checks the token, applies rate limits, routes, caches, and records logs and traces. Services don't each reimplement that.",
+   "dur": 10.287
+  },
+  {
+   "text": "Because it sits on every request's path, it must be stateless and run as many copies. It can never be a single point of failure.",
+   "dur": 7.718
+  },
+  {
+   "text": "One customer ships a bug that sends forty thousand requests a second.",
+   "dur": 4.026
+  },
+  {
+   "text": "Without limits, the backend drowns and everyone suffers.",
+   "dur": 3.199
+  },
+  {
+   "text": "The gateway enforces a quota per API key. Customer A gets 429, too many requests…",
+   "dur": 6.217
+  },
+  {
+   "text": "…and everyone else is served normally.",
+   "dur": 1.769
+  },
+  {
+   "text": "Counters live in a shared store like Redis, or each gateway node enforces an approximate share locally.",
+   "dur": 6.318
+  },
+  {
+   "text": "Retries look harmless. The inventory service slows down, so the gateway retries each request up to three times.",
+   "dur": 7.345
+  },
+  {
+   "text": "A thousand requests a second become three thousand, sent to a service that was already struggling. That's a retry storm.",
+   "dur": 7.118
+  },
+  {
+   "text": "Retry only idempotent calls, back off with random jitter, and cap retries with a budget, say ten percent extra traffic.",
+   "dur": 7.804
+  },
+  {
+   "text": "And put a timeout on every upstream call, so slow never turns into stuck.",
+   "dur": 4.166
+  },
+  {
+   "text": "A circuit breaker watches each dependency. While it's healthy, the breaker is closed and calls flow.",
+   "dur": 5.693
+  },
+  {
+   "text": "When errors pass a threshold, say half the calls in ten seconds, it opens.",
+   "dur": 4.172
+  },
+  {
+   "text": "Now calls fail fast, or get a fallback, instead of piling up threads waiting on a dying service.",
+   "dur": 5.728
+  },
+  {
+   "text": "After a pause it goes half-open and lets one probe through. Success closes it again. Failure opens it again.",
+   "dur": 6.518
+  },
+  {
+   "text": "The gateway also makes releases safer. Send five percent of traffic to the new checkout version.",
+   "dur": 5.664
+  },
+  {
+   "text": "If its error rate climbs above the old version's, roll it back automatically.",
+   "dur": 4.149
+  },
+  {
+   "text": "One warning: keep business logic out of the gateway. If a mobile app needs data combined from several services, put that in a backend for frontend.",
+   "dur": 9.184
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "One stateless front door, running as many copies.",
+   "dur": 2.869
+  },
+  {
+   "text": "Quotas per key, so the noisy customer gets a 429.",
+   "dur": 3.765
+  },
+  {
+   "text": "Timeouts everywhere, and retries only for idempotent calls, within a budget.",
+   "dur": 4.593
+  },
+  {
+   "text": "Circuit breakers fail fast.",
+   "dur": 1.575
+  },
+  {
+   "text": "And canary releases roll back automatically.",
+   "dur": 2.603
+  },
+  {
+   "text": "Now open the gateway playground in this lesson, and turn on retries while the backend is slow.",
+   "dur": 5.506
+  }
+ ]
+}

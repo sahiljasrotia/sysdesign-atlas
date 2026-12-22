@@ -1,0 +1,134 @@
+{
+ "src": "/explainers/deep-dives/mvcc-isolation/voice.mp3?v=708f586412",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "MVCC and isolation levels, explained from zero in about three minutes.",
+   "dur": 4.999
+  },
+  {
+   "text": "Many transactions at once, each believing it's alone.",
+   "dur": 2.99
+  },
+  {
+   "text": "When transactions run at the same time, five things can go wrong.",
+   "dur": 3.672
+  },
+  {
+   "text": "A dirty read sees another transaction's change before it commits.",
+   "dur": 3.732
+  },
+  {
+   "text": "A non-repeatable read gets two different values for the same row within one transaction.",
+   "dur": 5.325
+  },
+  {
+   "text": "A phantom is new rows appearing when the same query runs again.",
+   "dur": 3.716
+  },
+  {
+   "text": "A lost update is two deposits of ten dollars that become one.",
+   "dur": 3.824
+  },
+  {
+   "text": "And write skew: two transactions each check a rule, update different rows, and together break it.",
+   "dur": 5.578
+  },
+  {
+   "text": "Each isolation level is a promise about which of these can't happen.",
+   "dur": 3.843
+  },
+  {
+   "text": "Write skew deserves an example. Two doctors are on call, and the rule says at least one must stay on.",
+   "dur": 5.925
+  },
+  {
+   "text": "Both feel sick at the same moment. Each transaction counts the doctors on call, sees two, and takes itself off.",
+   "dur": 7.034
+  },
+  {
+   "text": "They updated different rows, so nothing conflicted. And now nobody is on call.",
+   "dur": 4.686
+  },
+  {
+   "text": "Snapshot isolation allows this. Serializable isolation prevents it, and so does locking the rows you read.",
+   "dur": 7.426
+  },
+  {
+   "text": "MVCC keeps several versions of each row. Postgres stores every version in the table itself, stamped with the transaction that created it and the one that ended it.",
+   "dur": 10.832
+  },
+  {
+   "text": "InnoDB and Oracle update the row in place, and keep old versions in an undo log, to rebuild them when someone needs them.",
+   "dur": 7.653
+  },
+  {
+   "text": "Either way, a snapshot decides what you see: versions committed before your snapshot are visible, later ones aren't.",
+   "dur": 6.724
+  },
+  {
+   "text": "Readers never block writers. Writers still conflict with each other.",
+   "dur": 3.918
+  },
+  {
+   "text": "There are three ways to get full serializability.",
+   "dur": 2.567
+  },
+  {
+   "text": "Run transactions one at a time on a single thread. Simple and fast, if every transaction is short and the data fits in memory.",
+   "dur": 8.131
+  },
+  {
+   "text": "Two-phase locking: hold locks on everything you read and write until commit. Correct, but readers wait for writers, and deadlocks appear.",
+   "dur": 8.372
+  },
+  {
+   "text": "Or serializable snapshot isolation, which Postgres uses. Transactions run on snapshots without blocking, the database tracks who read what, and aborts one transaction when a dangerous pattern appears.",
+   "dur": 13.315
+  },
+  {
+   "text": "Every approach costs something: a single thread, waiting, or aborts and retries.",
+   "dur": 4.887
+  },
+  {
+   "text": "MVCC has a cost. Old versions must be cleaned up, and a transaction left open for six hours blocks that cleanup.",
+   "dur": 7.888
+  },
+  {
+   "text": "Dead versions pile up, tables and indexes bloat, and everything slows down. Keep transactions short.",
+   "dur": 6.366
+  },
+  {
+   "text": "In practice, most apps run read committed, and use atomic updates, row locks and constraints where it matters. Reach for serializable, with retries, for the tricky invariants.",
+   "dur": 10.806
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "There are five anomalies, and each level promises which ones can't happen.",
+   "dur": 4.005
+  },
+  {
+   "text": "Write skew survives snapshot isolation.",
+   "dur": 2.285
+  },
+  {
+   "text": "Versions live in the table, or in an undo log.",
+   "dur": 2.8
+  },
+  {
+   "text": "Serializable means a single thread, two-phase locking, or serializable snapshots.",
+   "dur": 5.353
+  },
+  {
+   "text": "And keep transactions short.",
+   "dur": 1.539
+  },
+  {
+   "text": "Now open the Postgres transaction lab in this lesson, and try the on-call doctors at each level.",
+   "dur": 5.714
+  }
+ ]
+}

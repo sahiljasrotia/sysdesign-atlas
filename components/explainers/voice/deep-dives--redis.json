@@ -1,0 +1,142 @@
+{
+ "src": "/explainers/deep-dives/redis/voice.mp3?v=b0b4f844cd",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Redis, explained from zero in about three minutes.",
+   "dur": 2.801
+  },
+  {
+   "text": "It's the cache, rate limiter, lock and leaderboard behind half the systems you'll design.",
+   "dur": 4.918
+  },
+  {
+   "text": "Redis keeps everything in memory and runs commands one at a time on a single thread.",
+   "dur": 4.882
+  },
+  {
+   "text": "It isn't just keys and strings. Hashes, sorted sets, streams, HyperLogLog and geo indexes are all built in.",
+   "dur": 7.293
+  },
+  {
+   "text": "So a rate limit is one increment, and a leaderboard is a sorted set.",
+   "dur": 3.983
+  },
+  {
+   "text": "Because commands run one at a time, each one is atomic. Counters and check-and-set need no extra locking.",
+   "dur": 6.505
+  },
+  {
+   "text": "But memory is expensive and replication is asynchronous, so Redis is rarely the source of truth.",
+   "dur": 5.843
+  },
+  {
+   "text": "As a cache, Redis has three classic failures.",
+   "dur": 2.567
+  },
+  {
+   "text": "An avalanche: thousands of keys set at the same moment expire together, and the database takes the whole load. Add random jitter to every TTL.",
+   "dur": 9.606
+  },
+  {
+   "text": "A stampede: one very hot key expires, and hundreds of requests miss at once. Let one request rebuild it while the rest wait or get the stale value.",
+   "dur": 9.646
+  },
+  {
+   "text": "Penetration: requests for IDs that don't exist always miss. Cache the miss briefly, or check a Bloom filter first.",
+   "dur": 7.418
+  },
+  {
+   "text": "And on writes, delete the cache entry rather than updating it, so a slow writer can't leave stale data behind.",
+   "dur": 6.256
+  },
+  {
+   "text": "To grow past one machine, Redis Cluster splits sixteen thousand three hundred eighty-four hash slots across masters. A key's slot comes from a hash of its name.",
+   "dur": 9.443
+  },
+  {
+   "text": "That spreads keys, but not the load on a single key. One viral product can pin one shard's CPU.",
+   "dur": 6.203
+  },
+  {
+   "text": "Fixes: keep a tiny in-process cache in each app server, store several copies under suffixed keys, or read from replicas.",
+   "dur": 7.699
+  },
+  {
+   "text": "More shards can never spread one key.",
+   "dur": 2.059
+  },
+  {
+   "text": "Persistence has two modes. Snapshots are compact but can lose minutes of writes. The append-only file, synced every second, loses about one second.",
+   "dur": 9.552
+  },
+  {
+   "text": "Replication is asynchronous. The master says OK to the client…",
+   "dur": 3.929
+  },
+  {
+   "text": "…crashes before the replica copied the write…",
+   "dur": 2.262
+  },
+  {
+   "text": "…and the replica is promoted. A write that returned OK is gone.",
+   "dur": 3.83
+  },
+  {
+   "text": "When memory fills up, the eviction policy decides. Caches evict the least recently or least frequently used keys. Redis used as a database should refuse writes instead.",
+   "dur": 10.843
+  },
+  {
+   "text": "Redis is often used for locks. Set the key only if it doesn't exist, with an expiry, and a random token so you only ever delete your own lock.",
+   "dur": 9.135
+  },
+  {
+   "text": "Worker A takes the lock, then freezes in a long garbage-collection pause.",
+   "dur": 4.227
+  },
+  {
+   "text": "Thirty seconds pass, the lock expires, and worker B takes it.",
+   "dur": 3.564
+  },
+  {
+   "text": "Then A wakes up, still believing it holds the lock. Two workers now write at once.",
+   "dur": 4.695
+  },
+  {
+   "text": "The fix is a fencing token: a number that grows with each new lock. Storage rejects any write carrying an older token.",
+   "dur": 7.622
+  },
+  {
+   "text": "And when correctness truly depends on a lock, use a consensus system like etcd or ZooKeeper.",
+   "dur": 6.056
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "One thread means every command is atomic.",
+   "dur": 2.382
+  },
+  {
+   "text": "Jitter your expiry times, rebuild a hot key once, and cache misses too.",
+   "dur": 4.342
+  },
+  {
+   "text": "Hot keys need a local cache or copies, not more shards.",
+   "dur": 3.476
+  },
+  {
+   "text": "Asynchronous replication can lose writes that were acknowledged.",
+   "dur": 3.579
+  },
+  {
+   "text": "And locks need a fencing token.",
+   "dur": 1.717
+  },
+  {
+   "text": "Now open the Redis playground in this lesson, and let a hot key expire under load.",
+   "dur": 4.827
+  }
+ ]
+}

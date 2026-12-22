@@ -1,0 +1,130 @@
+{
+ "src": "/explainers/deep-dives/storage-engines/voice.mp3?v=98e956441c",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "B-trees and LSM trees, explained from zero in about three minutes.",
+   "dur": 4.482
+  },
+  {
+   "text": "Two ways a database can lay its data on disk, and what each one costs.",
+   "dur": 4.31
+  },
+  {
+   "text": "Most relational databases store data in a B-tree: sorted pages, each a few kilobytes.",
+   "dur": 5.892
+  },
+  {
+   "text": "The root page splits the key space into ranges, pointing to child pages.",
+   "dur": 4.55
+  },
+  {
+   "text": "Each page holds hundreds of keys, so three or four levels reach billions of rows.",
+   "dur": 4.756
+  },
+  {
+   "text": "Finding a key is a few page reads from root to leaf, and the top levels usually sit in memory.",
+   "dur": 5.662
+  },
+  {
+   "text": "Writes in a B-tree happen in place. Change forty bytes of one row…",
+   "dur": 3.835
+  },
+  {
+   "text": "…and the whole eight kilobyte page is rewritten, at a random spot on disk.",
+   "dur": 4.273
+  },
+  {
+   "text": "Before that, the change goes to the write-ahead log, sequentially, so a crash halfway through can be repaired on restart.",
+   "dur": 6.843
+  },
+  {
+   "text": "When a page fills up, it splits in two, and the parent gets a new pointer.",
+   "dur": 4.205
+  },
+  {
+   "text": "Small changes cost whole pages. That's write amplification.",
+   "dur": 3.721
+  },
+  {
+   "text": "An LSM tree never updates in place. A write is appended to the log and inserted into a sorted table in memory.",
+   "dur": 7.631
+  },
+  {
+   "text": "When the memtable fills up, it's written out as one sorted, immutable file, an SSTable.",
+   "dur": 5.38
+  },
+  {
+   "text": "Each flush adds a newer file. All writes to disk are sequential, big and fast.",
+   "dur": 4.799
+  },
+  {
+   "text": "Old data is never touched, which is why LSM trees ingest writes so quickly.",
+   "dur": 5.028
+  },
+  {
+   "text": "Reads pay for that. A key could be in memory or in any file, so check the memtable first, then files from newest to oldest.",
+   "dur": 7.62
+  },
+  {
+   "text": "Each file has a Bloom filter, which can say this key is definitely not here, and skip the file without a disk read.",
+   "dur": 6.593
+  },
+  {
+   "text": "The first version found is the current one.",
+   "dur": 2.292
+  },
+  {
+   "text": "Range scans are harder. Filters can't help, so a scan merges every file. The more files, the slower the scan.",
+   "dur": 6.857
+  },
+  {
+   "text": "Compaction keeps reads fast. In the background, it merges files, keeps only the newest version of each key, and drops old tombstones.",
+   "dur": 8.466
+  },
+  {
+   "text": "Leveled compaction keeps few overlapping files and little wasted space, but rewrites each byte ten to thirty times.",
+   "dur": 7.197
+  },
+  {
+   "text": "Size-tiered compaction rewrites much less, but leaves more files to check and can need double the disk space.",
+   "dur": 6.493
+  },
+  {
+   "text": "Time-window compaction suits time series that expire: whole files are dropped at once.",
+   "dur": 5.219
+  },
+  {
+   "text": "So: B-trees for read-heavy transactional work and range queries. LSM trees for write-heavy ingest, time series and logs.",
+   "dur": 8.289
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "A B-tree is sorted pages, updated in place.",
+   "dur": 2.957
+  },
+  {
+   "text": "A small change rewrites a whole page: write amplification.",
+   "dur": 3.699
+  },
+  {
+   "text": "An LSM tree appends, sorts in a memtable, and flushes immutable SSTables.",
+   "dur": 5.375
+  },
+  {
+   "text": "Reads check the newest data first, and Bloom filters skip files.",
+   "dur": 3.729
+  },
+  {
+   "text": "And compaction trades write cost for read speed.",
+   "dur": 2.629
+  },
+  {
+   "text": "Now open the storage engine playground in this lesson, and stop compaction while writes pour in.",
+   "dur": 5.522
+  }
+ ]
+}

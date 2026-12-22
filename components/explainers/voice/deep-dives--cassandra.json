@@ -1,0 +1,142 @@
+{
+ "src": "/explainers/deep-dives/cassandra/voice.mp3?v=f3a7c1c003",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Cassandra, explained from zero in about three minutes.",
+   "dur": 3.099
+  },
+  {
+   "text": "A chat app writes millions of messages a minute, across three continents.",
+   "dur": 4.031
+  },
+  {
+   "text": "Cassandra stores data in partitions. Here, every message in a conversation lives in one partition.",
+   "dur": 6.421
+  },
+  {
+   "text": "The partition key decides which nodes own the data.",
+   "dur": 3.042
+  },
+  {
+   "text": "Clustering columns sort rows inside the partition, newest first.",
+   "dur": 3.927
+  },
+  {
+   "text": "So the latest fifty messages are one partition, already in order. One read.",
+   "dur": 4.666
+  },
+  {
+   "text": "That's the rule: design query first. One table per access pattern, denormalized, and no joins.",
+   "dur": 6.179
+  },
+  {
+   "text": "Nodes form a ring. The partition key is hashed to a token, and the next three nodes around the ring hold copies.",
+   "dur": 6.75
+  },
+  {
+   "text": "With a replication factor of three, conversation nine lives on nodes two, three and four.",
+   "dur": 5.372
+  },
+  {
+   "text": "There's no leader. Any node can take a request, here node six, and coordinate it to the replicas.",
+   "dur": 5.744
+  },
+  {
+   "text": "Each node owns many small ranges, so adding a node moves only a slice of the data.",
+   "dur": 5.098
+  },
+  {
+   "text": "A write is appended to the commit log for safety, and added to a sorted table in memory.",
+   "dur": 5.253
+  },
+  {
+   "text": "When the memtable fills, it's flushed to disk as an immutable SSTable.",
+   "dur": 4.106
+  },
+  {
+   "text": "In the background, compaction merges SSTables and keeps the newest version of each row.",
+   "dur": 5.532
+  },
+  {
+   "text": "So writes are just appends, which is why Cassandra takes huge write volumes. A read may check several files, and Bloom filters let it skip most of them.",
+   "dur": 9.316
+  },
+  {
+   "text": "Conflicts are settled by timestamp: the last write wins. And a delete doesn't remove anything yet. It writes a marker called a tombstone.",
+   "dur": 8.467
+  },
+  {
+   "text": "Consistency is chosen per request. If the replicas you write to and the replicas you read from add up to more than three, they overlap, so the read sees the latest write.",
+   "dur": 10.539
+  },
+  {
+   "text": "The usual choice is quorum: two of three for writes, and two of three for reads.",
+   "dur": 4.438
+  },
+  {
+   "text": "With one replica down, quorum still works.",
+   "dur": 2.447
+  },
+  {
+   "text": "With two down, quorum fails. Level one still answers, but it might be stale.",
+   "dur": 4.506
+  },
+  {
+   "text": "For compare-and-set, lightweight transactions run Paxos, at about four times the latency.",
+   "dur": 5.709
+  },
+  {
+   "text": "Replicas drift, so Cassandra heals them. Hinted handoff replays writes a node missed while it was down. Read repair fixes mismatches seen during a read.",
+   "dur": 9.966
+  },
+  {
+   "text": "But here's the famous trap. Node three is down while a row is deleted.",
+   "dur": 3.969
+  },
+  {
+   "text": "The other replicas keep the tombstone, then purge it after ten days.",
+   "dur": 3.842
+  },
+  {
+   "text": "Node three comes back with the old row and no tombstone. Repair copies the row back. Deleted data has come back to life.",
+   "dur": 7.634
+  },
+  {
+   "text": "So run full repair more often than the tombstone grace period.",
+   "dur": 3.649
+  },
+  {
+   "text": "And bound partitions with time buckets, so no partition grows forever.",
+   "dur": 4.134
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "The partition key picks the nodes, and clustering columns set the order.",
+   "dur": 3.949
+  },
+  {
+   "text": "Design query first, with one table per access pattern.",
+   "dur": 3.464
+  },
+  {
+   "text": "Writes are appends, and the last write wins.",
+   "dur": 2.39
+  },
+  {
+   "text": "Overlap reads and writes, usually with quorum.",
+   "dur": 2.672
+  },
+  {
+   "text": "And repair within the grace period, or deleted data comes back.",
+   "dur": 3.633
+  },
+  {
+   "text": "Now open the Cassandra playground in this lesson, and take two replicas down during a quorum read.",
+   "dur": 5.529
+  }
+ ]
+}

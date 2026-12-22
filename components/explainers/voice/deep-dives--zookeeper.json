@@ -1,0 +1,138 @@
+{
+ "src": "/explainers/deep-dives/zookeeper/voice.mp3?v=e7f6fac464",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "ZooKeeper and etcd, explained from zero in about three minutes.",
+   "dur": 4.329
+  },
+  {
+   "text": "Small stores that a whole cluster trusts to agree on who's in charge.",
+   "dur": 3.704
+  },
+  {
+   "text": "ZooKeeper and etcd are small, replicated stores that run consensus across three or five servers.",
+   "dur": 7.048
+  },
+  {
+   "text": "A write needs a majority. With five servers, three must agree.",
+   "dur": 3.66
+  },
+  {
+   "text": "Lose two servers, and the other three still form a majority.",
+   "dur": 3.383
+  },
+  {
+   "text": "Lose a third, and writes stop. These systems choose consistency over availability.",
+   "dur": 4.997
+  },
+  {
+   "text": "In general, two f plus one servers survive f failures.",
+   "dur": 3.478
+  },
+  {
+   "text": "Why not four? Four still needs three to agree, so it survives only one failure, same as three.",
+   "dur": 5.507
+  },
+  {
+   "text": "Clients hold sessions kept alive by heartbeats.",
+   "dur": 2.912
+  },
+  {
+   "text": "A worker registers itself with an ephemeral node, which lives only as long as its session.",
+   "dur": 5.318
+  },
+  {
+   "text": "If the worker dies and stops heartbeating, the session expires and the node disappears. That's membership and failure detection for free.",
+   "dur": 8.212
+  },
+  {
+   "text": "Sequential nodes get an increasing number in their name, and watches notify clients when something changes.",
+   "dur": 6.333
+  },
+  {
+   "text": "Service discovery, configuration and who's alive are all built from these pieces.",
+   "dur": 4.858
+  },
+  {
+   "text": "Here's the lock recipe. Each client creates an ephemeral, sequential node under the lock.",
+   "dur": 5.302
+  },
+  {
+   "text": "The lowest number holds the lock.",
+   "dur": 1.709
+  },
+  {
+   "text": "If every waiter watched that node, a release would wake a thousand clients at once: the herd effect.",
+   "dur": 5.653
+  },
+  {
+   "text": "Instead, each waiter watches only the node just before it. When the holder finishes, only the next client wakes.",
+   "dur": 6.744
+  },
+  {
+   "text": "And if the holder crashes, its ephemeral node disappears, so the lock passes on, in order.",
+   "dur": 5.298
+  },
+  {
+   "text": "The coordination service itself never ends up with two leaders. A minority can't elect anyone.",
+   "dur": 6.016
+  },
+  {
+   "text": "But clients can still misbehave. Leader A freezes in a long pause, and its session expires.",
+   "dur": 5.574
+  },
+  {
+   "text": "Leader B is elected with a higher token.",
+   "dur": 2.46
+  },
+  {
+   "text": "Then A wakes up and tries to write, still thinking it leads.",
+   "dur": 2.909
+  },
+  {
+   "text": "Storage has already seen token thirty-four, so it rejects thirty-three.",
+   "dur": 4.044
+  },
+  {
+   "text": "So every lock or leadership should carry a fencing token, like ZooKeeper's transaction ID or etcd's revision, and the resource must check it.",
+   "dur": 9.27
+  },
+  {
+   "text": "Use them to elect a single scheduler or shard owner, for locks where correctness matters, for membership, and for cluster metadata. Kubernetes keeps all its state in etcd.",
+   "dur": 11.159
+  },
+  {
+   "text": "Don't use them as a general database. They hold small data, take modest write rates, and give strong guarantees. Keep it that way.",
+   "dur": 7.931
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "A majority must agree, so run three or five servers.",
+   "dur": 3.235
+  },
+  {
+   "text": "Ephemeral nodes give you membership for free.",
+   "dur": 2.477
+  },
+  {
+   "text": "For locks, use sequential nodes and watch only your predecessor.",
+   "dur": 3.682
+  },
+  {
+   "text": "A paused leader can still act, so use a fencing token.",
+   "dur": 3.252
+  },
+  {
+   "text": "And keep them for coordination, not as a database.",
+   "dur": 3.087
+  },
+  {
+   "text": "Now open the coordination playground in this lesson, and pause the leader past its session.",
+   "dur": 5.172
+  }
+ ]
+}

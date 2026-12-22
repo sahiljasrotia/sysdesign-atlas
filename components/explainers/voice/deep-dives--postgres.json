@@ -1,0 +1,138 @@
+{
+ "src": "/explainers/deep-dives/postgres/voice.mp3?v=332bbcd125",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "PostgreSQL under concurrency, explained from zero in about three minutes.",
+   "dur": 4.181
+  },
+  {
+   "text": "It's the default database for most systems, and the bugs hide where transactions overlap.",
+   "dur": 5.103
+  },
+  {
+   "text": "Postgres handles concurrency with multi-version concurrency control.",
+   "dur": 4.231
+  },
+  {
+   "text": "When transaction B updates a balance, it doesn't overwrite the row. It writes a new version.",
+   "dur": 5.274
+  },
+  {
+   "text": "Transaction A, which started earlier, keeps reading its snapshot and still sees one hundred.",
+   "dur": 5.218
+  },
+  {
+   "text": "So readers never block writers, and writers never block readers.",
+   "dur": 3.851
+  },
+  {
+   "text": "Vacuum later removes dead versions. And every change goes first to the write-ahead log, which makes commits durable and feeds the replicas.",
+   "dur": 8.44
+  },
+  {
+   "text": "Here's the classic bug. Two buyers want the last item. Both read a stock of one.",
+   "dur": 4.964
+  },
+  {
+   "text": "Both subtract one in application code and write zero. Two orders, one item.",
+   "dur": 4.897
+  },
+  {
+   "text": "That's a lost update, and Postgres's default isolation level allows it.",
+   "dur": 4.357
+  },
+  {
+   "text": "The simplest fix is an atomic update that only succeeds while stock is above zero. If zero rows change, it's sold out.",
+   "dur": 7.636
+  },
+  {
+   "text": "Or lock the row first with select for update.",
+   "dur": 2.391
+  },
+  {
+   "text": "Or use a version column, or a check constraint that stock can't go negative. Constraints hold at any isolation level.",
+   "dur": 7.333
+  },
+  {
+   "text": "Postgres has three isolation levels in practice.",
+   "dur": 2.778
+  },
+  {
+   "text": "Read committed, the default, takes a fresh snapshot for every statement. Lost updates can happen.",
+   "dur": 5.818
+  },
+  {
+   "text": "Repeatable read uses one snapshot for the whole transaction. If two transactions update the same row, one aborts. But write skew is still possible.",
+   "dur": 9.656
+  },
+  {
+   "text": "Serializable watches for dangerous read and write patterns between transactions, and aborts one of them.",
+   "dur": 6.396
+  },
+  {
+   "text": "So the stronger levels come with a rule: catch serialization errors and retry the whole transaction.",
+   "dur": 5.817
+  },
+  {
+   "text": "To scale reads, add replicas. They replay the write-ahead log asynchronously, so they run a little behind.",
+   "dur": 6.5
+  },
+  {
+   "text": "A user saves a new name, the page reloads from a replica, and the old name is back.",
+   "dur": 4.935
+  },
+  {
+   "text": "The fix is read-your-writes: for a few seconds after someone writes, send their reads to the primary.",
+   "dur": 5.282
+  },
+  {
+   "text": "And put a pooler like PgBouncer in front. Every Postgres connection is a whole process, so thousands of clients share a couple of hundred connections.",
+   "dur": 9.269
+  },
+  {
+   "text": "The scaling path has clear steps. One primary, then read replicas, then partitioning big tables by time or tenant, and only then sharding.",
+   "dur": 9.086
+  },
+  {
+   "text": "A well-tuned primary handles roughly ten to fifty thousand writes a second. Most systems never outgrow it.",
+   "dur": 6.743
+  },
+  {
+   "text": "Indexes come in several kinds: B-trees by default, GIN for JSON and full text, GiST for geo and ranges, and BRIN for huge append-only tables.",
+   "dur": 10.435
+  },
+  {
+   "text": "With extensions for geo and vectors, one Postgres covers a lot before you need anything else.",
+   "dur": 5.417
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Multi-version concurrency means new row versions and snapshots, so reads take no locks.",
+   "dur": 5.847
+  },
+  {
+   "text": "Prevent lost updates with an atomic update, a row lock, or a version column.",
+   "dur": 4.543
+  },
+  {
+   "text": "Stronger isolation levels mean retries.",
+   "dur": 2.408
+  },
+  {
+   "text": "Replicas lag, so route read-your-writes to the primary.",
+   "dur": 3.193
+  },
+  {
+   "text": "And scale in steps: replicas, then partitions, then shards.",
+   "dur": 3.581
+  },
+  {
+   "text": "Now open the Postgres transaction lab in this lesson, and run two buyers against the last item.",
+   "dur": 5.592
+  }
+ ]
+}

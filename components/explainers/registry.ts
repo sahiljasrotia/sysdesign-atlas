@@ -245,4 +245,94 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     load: () => import("./scripts/multi-region"),
     voice: () => import("./voice/fundamentals--multi-region.json"),
   },
+  "deep-dives/kafka": {
+    minutes: 3,
+    load: () => import("./scripts/kafka"),
+    voice: () => import("./voice/deep-dives--kafka.json"),
+  },
+  "deep-dives/redis": {
+    minutes: 3,
+    load: () => import("./scripts/redis"),
+    voice: () => import("./voice/deep-dives--redis.json"),
+  },
+  "deep-dives/cassandra": {
+    minutes: 3,
+    load: () => import("./scripts/cassandra"),
+    voice: () => import("./voice/deep-dives--cassandra.json"),
+  },
+  "deep-dives/dynamodb": {
+    minutes: 3,
+    load: () => import("./scripts/dynamodb"),
+    voice: () => import("./voice/deep-dives--dynamodb.json"),
+  },
+  "deep-dives/postgres": {
+    minutes: 3,
+    load: () => import("./scripts/postgres"),
+    voice: () => import("./voice/deep-dives--postgres.json"),
+  },
+  "deep-dives/elasticsearch": {
+    minutes: 3,
+    load: () => import("./scripts/elasticsearch"),
+    voice: () => import("./voice/deep-dives--elasticsearch.json"),
+  },
+  "deep-dives/zookeeper": {
+    minutes: 3,
+    load: () => import("./scripts/zookeeper"),
+    voice: () => import("./voice/deep-dives--zookeeper.json"),
+  },
+  "deep-dives/flink": {
+    minutes: 3,
+    load: () => import("./scripts/flink"),
+    voice: () => import("./voice/deep-dives--flink.json"),
+  },
+  "deep-dives/temporal": {
+    minutes: 3,
+    load: () => import("./scripts/temporal"),
+    voice: () => import("./voice/deep-dives--temporal.json"),
+  },
+  "deep-dives/api-gateway": {
+    minutes: 3,
+    load: () => import("./scripts/api-gateway"),
+    voice: () => import("./voice/deep-dives--api-gateway.json"),
+  },
+  "deep-dives/cdc": {
+    minutes: 3,
+    load: () => import("./scripts/cdc"),
+    voice: () => import("./voice/deep-dives--cdc.json"),
+  },
+  "deep-dives/vector-databases": {
+    minutes: 3,
+    load: () => import("./scripts/vector-databases"),
+    voice: () => import("./voice/deep-dives--vector-databases.json"),
+  },
+  "deep-dives/probabilistic-structures": {
+    minutes: 3,
+    load: () => import("./scripts/probabilistic-structures"),
+    voice: () => import("./voice/deep-dives--probabilistic-structures.json"),
+  },
+  "deep-dives/geo-search": {
+    minutes: 3,
+    load: () => import("./scripts/geo-search"),
+    voice: () => import("./voice/deep-dives--geo-search.json"),
+  },
+  "deep-dives/storage-engines": {
+    minutes: 3,
+    load: () => import("./scripts/storage-engines"),
+    voice: () => import("./voice/deep-dives--storage-engines.json"),
+  },
+  "deep-dives/mvcc-isolation": {
+    minutes: 3,
+    load: () => import("./scripts/mvcc-isolation"),
+    voice: () => import("./voice/deep-dives--mvcc-isolation.json"),
+  },
+  "deep-dives/indexing-query-planning": {
+    minutes: 3,
+    load: () => import("./scripts/indexing-query-planning"),
+    voice: () => import("./voice/deep-dives--indexing-query-planning.json"),
+  },
+  "deep-dives/log-structured-storage": {
+    minutes: 3,
+    load: () => import("./scripts/log-structured-storage"),
+    voice: () => import("./voice/deep-dives--log-structured-storage.json"),
+  },
 };
