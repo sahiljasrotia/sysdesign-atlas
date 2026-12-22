@@ -1,0 +1,134 @@
+{
+ "src": "/explainers/hld/monolith-to-microservices/voice.mp3?v=4e4e3fc42e",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Carving services out of a live monolith, explained from zero in about three minutes.",
+   "dur": 5.031
+  },
+  {
+   "text": "No big-bang rewrite. One piece at a time, with a way back.",
+   "dur": 3.508
+  },
+  {
+   "text": "First, be sure there's a reason. Teams blocking each other's deploys is one.",
+   "dur": 4.484
+  },
+  {
+   "text": "A part that needs to scale very differently is another.",
+   "dur": 2.971
+  },
+  {
+   "text": "Fashion is not.",
+   "dur": 1.057
+  },
+  {
+   "text": "Then cut along a seam: a part with its own data and few calls in or out, like orders.",
+   "dur": 5.165
+  },
+  {
+   "text": "Pick something valuable, but not the scariest part of the system, for the first one.",
+   "dur": 4.424
+  },
+  {
+   "text": "Put a router in front of the monolith.",
+   "dur": 1.878
+  },
+  {
+   "text": "At first, it sends everything to the monolith as before.",
+   "dur": 3.172
+  },
+  {
+   "text": "Then the new orders service takes over the orders paths, starting with one percent of traffic, and growing.",
+   "dur": 5.688
+  },
+  {
+   "text": "Like a strangler fig, the new service grows around the old code until the old path carries nothing.",
+   "dur": 5.684
+  },
+  {
+   "text": "And rolling back is just a routing change.",
+   "dur": 2.415
+  },
+  {
+   "text": "Before users see the new service, run it in parallel.",
+   "dur": 2.808
+  },
+  {
+   "text": "Real requests go to both. Users get the monolith's answer, and the two are compared.",
+   "dur": 5.168
+  },
+  {
+   "text": "Every difference is hidden behaviour, like a rounding rule nobody wrote down.",
+   "dur": 4.368
+  },
+  {
+   "text": "Ramp traffic up only when the differences stop.",
+   "dur": 2.443
+  },
+  {
+   "text": "The hardest part is the data. If the new service keeps reading the monolith's tables…",
+   "dur": 4.812
+  },
+  {
+   "text": "…then any schema change breaks both, and nothing has really been split.",
+   "dur": 3.628
+  },
+  {
+   "text": "So orders get their own database, owned by the service.",
+   "dur": 3.127
+  },
+  {
+   "text": "While old code still needs that data, stream changes across with change data capture.",
+   "dur": 4.998
+  },
+  {
+   "text": "Not dual writes from the code. A crash between the two writes leaves them disagreeing.",
+   "dur": 4.768
+  },
+  {
+   "text": "And transactions that used to span both become sagas: a series of steps, each with an undo.",
+   "dur": 5.68
+  },
+  {
+   "text": "Watch out for the distributed monolith.",
+   "dur": 2.13
+  },
+  {
+   "text": "If every request calls four services in a chain, and they all have to deploy together, you've paid all the cost of microservices and got none of the benefit.",
+   "dur": 9.138
+  },
+  {
+   "text": "Each service should own its data, deploy on its own, and keep copies of what it needs from events.",
+   "dur": 5.403
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Split for a real reason, along a seam.",
+   "dur": 2.236
+  },
+  {
+   "text": "Put a router in front, and ramp up from one percent.",
+   "dur": 2.82
+  },
+  {
+   "text": "Parallel runs bring hidden behaviour to the surface.",
+   "dur": 2.885
+  },
+  {
+   "text": "Each service owns its data, synced by CDC, not dual writes.",
+   "dur": 4.281
+  },
+  {
+   "text": "Sagas for steps across services, and every service deploys alone.",
+   "dur": 4.114
+  },
+  {
+   "text": "Now open the service extraction playground in this lesson, and try a big-bang cutover.",
+   "dur": 4.919
+  }
+ ]
+}

@@ -1,0 +1,122 @@
+{
+ "src": "/explainers/hld/online-schema-change/voice.mp3?v=f69b4513d0",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Changing the schema of a big, busy database without downtime, explained from zero in about three minutes.",
+   "dur": 6.532
+  },
+  {
+   "text": "Say we want to rename a column from name to full name.",
+   "dur": 2.89
+  },
+  {
+   "text": "The obvious way is one rename statement.",
+   "dur": 2.364
+  },
+  {
+   "text": "But deploys roll out gradually. For several minutes, old servers still ask for name, and they start failing.",
+   "dur": 6.422
+  },
+  {
+   "text": "Old and new code always run together for a while, so every schema step has to work for both.",
+   "dur": 5.444
+  },
+  {
+   "text": "Instead, split the change into steps. First expand: add the new column, empty and nullable. Old code ignores it.",
+   "dur": 7.257
+  },
+  {
+   "text": "Deploy code that writes to both columns.",
+   "dur": 2.356
+  },
+  {
+   "text": "Backfill: copy the old rows over, in small batches.",
+   "dur": 3.065
+  },
+  {
+   "text": "Switch reads to the new column, behind a flag you can flip back.",
+   "dur": 3.622
+  },
+  {
+   "text": "Finally contract: stop writing the old column, and only later drop it.",
+   "dur": 4.325
+  },
+  {
+   "text": "Every step is safe on its own, and each can be paused or undone.",
+   "dur": 3.679
+  },
+  {
+   "text": "The backfill copies rows in small ranges, skipping ones already filled.",
+   "dur": 4.154
+  },
+  {
+   "text": "A thousand rows, then a pause.",
+   "dur": 1.724
+  },
+  {
+   "text": "If the replicas fall behind, it slows down.",
+   "dur": 2.621
+  },
+  {
+   "text": "One giant update would hold locks for minutes, and leave every replica far behind.",
+   "dur": 4.954
+  },
+  {
+   "text": "And dual writes must already be running, otherwise rows changed during the backfill end up stale.",
+   "dur": 5.58
+  },
+  {
+   "text": "Even an instant change can cause an outage. A long report query is reading the table.",
+   "dur": 5.229
+  },
+  {
+   "text": "The alter has to wait for it to finish.",
+   "dur": 2.039
+  },
+  {
+   "text": "And every new query lines up behind the waiting alter.",
+   "dur": 3.136
+  },
+  {
+   "text": "The change takes milliseconds. The queue behind it is the outage.",
+   "dur": 3.633
+  },
+  {
+   "text": "So set a short lock timeout. If the lock isn't free in two seconds, give up and retry later.",
+   "dur": 5.559
+  },
+  {
+   "text": "And for big rewrites, like changing a column's type, use an online tool that copies to a shadow table and swaps it in.",
+   "dur": 7.268
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Old and new code always run together for a while.",
+   "dur": 2.758
+  },
+  {
+   "text": "Expand, write both, backfill, switch reads, then contract.",
+   "dur": 3.574
+  },
+  {
+   "text": "Backfill in small, throttled batches.",
+   "dur": 2.114
+  },
+  {
+   "text": "Switch reads behind a flag.",
+   "dur": 1.604
+  },
+  {
+   "text": "Use lock timeouts, and online tools for big rewrites.",
+   "dur": 3.226
+  },
+  {
+   "text": "Now open the schema change playground in this lesson, and try renaming the column in place.",
+   "dur": 5.107
+  }
+ ]
+}

@@ -1,0 +1,142 @@
+{
+ "src": "/explainers/hld/live-comments/voice.mp3?v=ec709e9275",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing live comments for a live video, explained from zero in about three minutes.",
+   "dur": 5.006
+  },
+  {
+   "text": "A comment should reach a million viewers within a second.",
+   "dur": 2.874
+  },
+  {
+   "text": "A big match has a million viewers.",
+   "dur": 1.845
+  },
+  {
+   "text": "If each asks every two seconds, any new comments?…",
+   "dur": 2.706
+  },
+  {
+   "text": "…the database answers half a million reads a second, and almost every answer is empty.",
+   "dur": 5.029
+  },
+  {
+   "text": "Instead, keep a connection open and push comments as they happen. They only flow from server to viewer, so server-sent events are enough.",
+   "dur": 7.915
+  },
+  {
+   "text": "It's plain HTTP, it passes through proxies, and the browser reconnects by itself.",
+   "dur": 5.654
+  },
+  {
+   "text": "Someone posts a comment.",
+   "dur": 1.335
+  },
+  {
+   "text": "It's stored first, so nothing is lost if anything later fails.",
+   "dur": 3.472
+  },
+  {
+   "text": "Then it's published once, to the channel for that video.",
+   "dur": 2.879
+  },
+  {
+   "text": "Every realtime server with viewers of that video is subscribed, and each one pushes the comment to its own viewers.",
+   "dur": 6.51
+  },
+  {
+   "text": "The comment is published once per video, never once per viewer.",
+   "dur": 3.399
+  },
+  {
+   "text": "Where do viewers connect? If they land on random servers…",
+   "dur": 3.229
+  },
+  {
+   "text": "…then every server ends up subscribed to every video, and every comment goes everywhere.",
+   "dur": 4.98
+  },
+  {
+   "text": "So route viewers by video id.",
+   "dur": 1.961
+  },
+  {
+   "text": "Viewers of the same video share a few servers, and each comment touches only those.",
+   "dur": 4.747
+  },
+  {
+   "text": "A huge stream spreads across more servers, and a tiny one fits on a single server.",
+   "dur": 4.844
+  },
+  {
+   "text": "A final can get five thousand comments a second. Nobody can read that.",
+   "dur": 4.199
+  },
+  {
+   "text": "So each viewer is shown a sample, maybe twenty a second, preferring friends and top fans.",
+   "dur": 5.196
+  },
+  {
+   "text": "And they're sent in small batches every half second, not one message per comment.",
+   "dur": 4.437
+  },
+  {
+   "text": "Viewers get fewer, better comments, and the servers send far fewer messages.",
+   "dur": 4.528
+  },
+  {
+   "text": "A realtime server crashes.",
+   "dur": 1.611
+  },
+  {
+   "text": "A hundred thousand viewers lose their connection at the same moment.",
+   "dur": 3.806
+  },
+  {
+   "text": "If they all reconnect instantly, they knock over the next server. So each waits a random few seconds first.",
+   "dur": 6.045
+  },
+  {
+   "text": "When they reconnect, they send the id of the last comment they saw, and get what they missed.",
+   "dur": 5.053
+  },
+  {
+   "text": "No storm, and no gaps.",
+   "dur": 1.497
+  },
+  {
+   "text": "And for spam, rate-limit each user and filter comments before they're published.",
+   "dur": 4.364
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Don't poll. Push with server-sent events.",
+   "dur": 2.213
+  },
+  {
+   "text": "Store the comment, then publish it once per video.",
+   "dur": 2.626
+  },
+  {
+   "text": "Route viewers by video.",
+   "dur": 1.36
+  },
+  {
+   "text": "Sample and batch the giant streams.",
+   "dur": 1.899
+  },
+  {
+   "text": "Reconnect with jitter, and resume from the last id seen.",
+   "dur": 3.314
+  },
+  {
+   "text": "Now open the live comments playground in this lesson, and send every comment to everyone.",
+   "dur": 5.001
+  }
+ ]
+}

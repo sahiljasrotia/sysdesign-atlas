@@ -1,0 +1,154 @@
+{
+ "src": "/explainers/hld/collaborative-editor/voice.mp3?v=f21fcdeb49",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a collaborative editor like Google Docs, explained from zero in about three minutes.",
+   "dur": 5.628
+  },
+  {
+   "text": "Many people typing in one document, and every screen ending up the same.",
+   "dur": 4.258
+  },
+  {
+   "text": "Ana and Ben edit the same document.",
+   "dur": 2.137
+  },
+  {
+   "text": "Ana adds a title and saves the whole document.",
+   "dur": 2.774
+  },
+  {
+   "text": "Ben fixes a typo and saves his whole copy a moment later.",
+   "dur": 3.551
+  },
+  {
+   "text": "The last save wins, and Ana's title silently disappears. Locking the document would stop that, but then only one person could type.",
+   "dur": 8.361
+  },
+  {
+   "text": "So instead of whole documents, clients send small operations, like insert Plan at position zero.",
+   "dur": 6.324
+  },
+  {
+   "text": "But operations collide too. The text is cat.",
+   "dur": 2.879
+  },
+  {
+   "text": "Ana inserts h at position zero.",
+   "dur": 2.068
+  },
+  {
+   "text": "At the same moment, Ben deletes position two, the t.",
+   "dur": 3.01
+  },
+  {
+   "text": "If the server applies both as sent, Ana's insert shifts everything, and Ben's delete removes the a instead. Wrong.",
+   "dur": 7.368
+  },
+  {
+   "text": "So the server transforms Ben's operation. Ana's insert landed before position two, so his delete moves to position three.",
+   "dur": 8.002
+  },
+  {
+   "text": "Now every screen ends with the same text.",
+   "dur": 2.298
+  },
+  {
+   "text": "That's operational transformation: one server puts operations in order, and adjusts each one against the ones before it.",
+   "dur": 7.505
+  },
+  {
+   "text": "The other approach is a CRDT. Every character gets a unique id, not a position.",
+   "dur": 5.712
+  },
+  {
+   "text": "So Ana's insert says: put h before a one.",
+   "dur": 2.711
+  },
+  {
+   "text": "Ids never shift. Insert after a one, or delete a three, mean the same thing on every copy.",
+   "dur": 5.836
+  },
+  {
+   "text": "No transformation and no central ordering, so copies can merge in any order, even after being offline.",
+   "dur": 6.642
+  },
+  {
+   "text": "The price is extra metadata for every character, and deleted characters linger as tombstones.",
+   "dur": 5.74
+  },
+  {
+   "text": "Who does the ordering? Every editor of a document connects through a gateway…",
+   "dur": 4.074
+  },
+  {
+   "text": "…that routes them by document id to one session server, the owner of that document.",
+   "dur": 4.963
+  },
+  {
+   "text": "Everyone on document seventy-seven reaches the same server, which orders their edits in memory.",
+   "dur": 6.006
+  },
+  {
+   "text": "Each operation is appended to a durable log before it's acknowledged.",
+   "dur": 4.262
+  },
+  {
+   "text": "And every few hundred operations, a snapshot is saved, so opening a three-year-old document doesn't replay its whole history.",
+   "dur": 7.74
+  },
+  {
+   "text": "If that server dies, another takes over document seventy-seven and replays the log from the last snapshot.",
+   "dur": 6.443
+  },
+  {
+   "text": "On a train with no signal, edits keep working locally.",
+   "dur": 3.137
+  },
+  {
+   "text": "They're queued along with the version they were based on.",
+   "dur": 2.606
+  },
+  {
+   "text": "On reconnect, they're sent, transformed against everything that happened meanwhile, and merged.",
+   "dur": 5.146
+  },
+  {
+   "text": "Then there are cursors and selections, which change many times a second.",
+   "dur": 3.854
+  },
+  {
+   "text": "That's presence. It is broadcast and kept in memory only. Writing cursors to the database would melt it.",
+   "dur": 6.342
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Send operations, never whole documents.",
+   "dur": 2.653
+  },
+  {
+   "text": "With OT, a server orders and transforms operations.",
+   "dur": 3.538
+  },
+  {
+   "text": "With CRDTs, unique ids let copies merge in any order.",
+   "dur": 4.155
+  },
+  {
+   "text": "One session server per document, with an op log and snapshots.",
+   "dur": 3.81
+  },
+  {
+   "text": "Offline edits merge on reconnect, and presence stays in memory.",
+   "dur": 3.784
+  },
+  {
+   "text": "Now open the collaboration playground in this lesson, and try operations without transformation.",
+   "dur": 5.597
+  }
+ ]
+}

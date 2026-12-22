@@ -75,6 +75,91 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     load: () => import("./scripts/notification-system"),
     voice: () => import("./voice/hld--notification-system.json"),
   },
+  "hld/video-streaming": {
+    minutes: 3,
+    load: () => import("./scripts/video-streaming"),
+    voice: () => import("./voice/hld--video-streaming.json"),
+  },
+  "hld/payment-system": {
+    minutes: 4,
+    load: () => import("./scripts/payment-system"),
+    voice: () => import("./voice/hld--payment-system.json"),
+  },
+  "hld/web-crawler": {
+    minutes: 3,
+    load: () => import("./scripts/web-crawler"),
+    voice: () => import("./voice/hld--web-crawler.json"),
+  },
+  "hld/job-scheduler": {
+    minutes: 3,
+    load: () => import("./scripts/job-scheduler"),
+    voice: () => import("./voice/hld--job-scheduler.json"),
+  },
+  "hld/collaborative-editor": {
+    minutes: 3,
+    load: () => import("./scripts/collaborative-editor"),
+    voice: () => import("./voice/hld--collaborative-editor.json"),
+  },
+  "hld/live-sports-streaming": {
+    minutes: 3,
+    load: () => import("./scripts/live-sports-streaming"),
+    voice: () => import("./voice/hld--live-sports-streaming.json"),
+  },
+  "hld/dropbox": {
+    minutes: 3,
+    load: () => import("./scripts/dropbox"),
+    voice: () => import("./voice/hld--dropbox.json"),
+  },
+  "hld/top-k": {
+    minutes: 3,
+    load: () => import("./scripts/top-k"),
+    voice: () => import("./voice/hld--top-k.json"),
+  },
+  "hld/ad-click-aggregator": {
+    minutes: 3,
+    load: () => import("./scripts/ad-click-aggregator"),
+    voice: () => import("./voice/hld--ad-click-aggregator.json"),
+  },
+  "hld/live-comments": {
+    minutes: 3,
+    load: () => import("./scripts/live-comments"),
+    voice: () => import("./voice/hld--live-comments.json"),
+  },
+  "hld/yelp-nearby": {
+    minutes: 3,
+    load: () => import("./scripts/yelp-nearby"),
+    voice: () => import("./voice/hld--yelp-nearby.json"),
+  },
+  "hld/chatgpt": {
+    minutes: 3,
+    load: () => import("./scripts/chatgpt"),
+    voice: () => import("./voice/hld--chatgpt.json"),
+  },
+  "hld/metrics-monitoring": {
+    minutes: 3,
+    load: () => import("./scripts/metrics-monitoring"),
+    voice: () => import("./voice/hld--metrics-monitoring.json"),
+  },
+  "hld/zero-downtime-db-migration": {
+    minutes: 3,
+    load: () => import("./scripts/zero-downtime-db-migration"),
+    voice: () => import("./voice/hld--zero-downtime-db-migration.json"),
+  },
+  "hld/online-schema-change": {
+    minutes: 3,
+    load: () => import("./scripts/online-schema-change"),
+    voice: () => import("./voice/hld--online-schema-change.json"),
+  },
+  "hld/live-resharding": {
+    minutes: 3,
+    load: () => import("./scripts/live-resharding"),
+    voice: () => import("./voice/hld--live-resharding.json"),
+  },
+  "hld/monolith-to-microservices": {
+    minutes: 3,
+    load: () => import("./scripts/monolith-to-microservices"),
+    voice: () => import("./voice/hld--monolith-to-microservices.json"),
+  },
   "patterns/realtime-updates": {
     minutes: 3,
     load: () => import("./scripts/realtime-updates"),

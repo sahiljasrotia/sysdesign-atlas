@@ -1,0 +1,154 @@
+{
+ "src": "/explainers/hld/live-sports-streaming/voice.mp3?v=66a5432bbd",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Streaming a cricket final live to tens of millions, explained from zero in about three minutes.",
+   "dur": 5.597
+  },
+  {
+   "text": "The video is the easy part. The spikes are what break things.",
+   "dur": 3.317
+  },
+  {
+   "text": "Twenty-five million people watching at once…",
+   "dur": 2.412
+  },
+  {
+   "text": "…at about two megabits each, mostly on phones…",
+   "dur": 2.664
+  },
+  {
+   "text": "…is fifty terabits a second. No single CDN or data centre can serve that.",
+   "dur": 5.188
+  },
+  {
+   "text": "And the audience doesn't grow smoothly. A wicket in the last over brings five million more people in under a minute.",
+   "dur": 6.335
+  },
+  {
+   "text": "So you plan for the jump, not just the peak.",
+   "dur": 2.313
+  },
+  {
+   "text": "The feed from the stadium goes to two ingest points, not one.",
+   "dur": 3.628
+  },
+  {
+   "text": "It's transcoded into every quality and cut into segments of a few seconds…",
+   "dur": 4.142
+  },
+  {
+   "text": "…and published at the origin.",
+   "dur": 1.405
+  },
+  {
+   "text": "If one ingest loses the feed, the other takes over.",
+   "dur": 3.131
+  },
+  {
+   "text": "Both paths are aligned by timestamp, so switching between them doesn't skip or freeze the picture.",
+   "dur": 5.459
+  },
+  {
+   "text": "And each commentary language is an extra audio track, not a whole extra video.",
+   "dur": 4.805
+  },
+  {
+   "text": "Spread viewers over several CDNs, steering each one by live capacity and playback quality.",
+   "dur": 5.957
+  },
+  {
+   "text": "All the CDNs fetch from an origin shield, never from the origin itself.",
+   "dur": 4.698
+  },
+  {
+   "text": "When one CDN gets close to full, new viewers spill over to the others.",
+   "dur": 4.306
+  },
+  {
+   "text": "Live has one dangerous moment: a new segment appears, and every edge misses it at once. The shield collapses those requests into a single fetch.",
+   "dur": 9.541
+  },
+  {
+   "text": "Here is what really breaks. Video bytes scale through the CDNs, but every viewer who joins hits your own APIs…",
+   "dur": 6.956
+  },
+  {
+   "text": "…login, the subscription check, a DRM licence, and ads.",
+   "dur": 3.748
+  },
+  {
+   "text": "So scale these up hours before the match, from forecasts.",
+   "dur": 3.052
+  },
+  {
+   "text": "Autoscaling reacts in minutes. A wicket brings millions in seconds.",
+   "dur": 3.992
+  },
+  {
+   "text": "Make each join cheap: signed tokens that the edge can check without calling you.",
+   "dur": 4.366
+  },
+  {
+   "text": "Clients retry with backoff and jitter, so failed joins don't come back multiplied.",
+   "dur": 4.829
+  },
+  {
+   "text": "And under pressure, switch off the extras, like chat and reactions, before the video suffers.",
+   "dur": 5.19
+  },
+  {
+   "text": "When the CDNs get close to their limit, don't wait for them to fall over.",
+   "dur": 4.161
+  },
+  {
+   "text": "Cap the quality ladder at 720p.",
+   "dur": 2.361
+  },
+  {
+   "text": "Rewriting the manifest means nobody gets 4K for a while. Slightly softer video for everyone beats buffering for some.",
+   "dur": 7.27
+  },
+  {
+   "text": "Rain delays are their own spike. Everyone leaves…",
+   "dur": 3.018
+  },
+  {
+   "text": "…so show a resuming soon slate from the CDN…",
+   "dur": 2.597
+  },
+  {
+   "text": "…because when play restarts, twenty million people reconnect at once. Spread them out with jitter.",
+   "dur": 5.512
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Plan for the jump, not just the peak.",
+   "dur": 1.924
+  },
+  {
+   "text": "Two of everything in the live pipeline.",
+   "dur": 1.968
+  },
+  {
+   "text": "Several CDNs, one shield, and request collapsing.",
+   "dur": 3.439
+  },
+  {
+   "text": "Pre-scale the join path, and make its checks cheap and cached.",
+   "dur": 3.369
+  },
+  {
+   "text": "Cap the bitrate and shed the extras before the video suffers.",
+   "dur": 3.363
+  },
+  {
+   "text": "Now try the practice questions for this lesson, and plan the last over of the final.",
+   "dur": 4.443
+  }
+ ]
+}

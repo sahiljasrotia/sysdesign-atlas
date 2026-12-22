@@ -1,0 +1,130 @@
+{
+ "src": "/explainers/hld/ad-click-aggregator/voice.mp3?v=bdf0ed9e69",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing an ad click aggregator, explained from zero in about three minutes.",
+   "dur": 4.508
+  },
+  {
+   "text": "Count clicks per ad per minute, accurately enough to send a bill.",
+   "dur": 3.285
+  },
+  {
+   "text": "A user clicks an ad. The link goes to your click server first, carrying the ad id and a unique click id.",
+   "dur": 6.549
+  },
+  {
+   "text": "The server writes the click to an event log…",
+   "dur": 2.047
+  },
+  {
+   "text": "…and only then redirects the browser to the advertiser.",
+   "dur": 2.926
+  },
+  {
+   "text": "Counting from a script in the browser would miss clicks from ad blockers and tabs closed too soon. The server sees every one.",
+   "dur": 7.044
+  },
+  {
+   "text": "Clicks are counted in one-minute windows.",
+   "dur": 2.031
+  },
+  {
+   "text": "But a phone clicks at ten o'clock and fifty-eight seconds, loses signal, and the click arrives at ten-oh-two. It belongs to the ten o'clock minute, when it happened, not when it arrived.",
+   "dur": 10.989
+  },
+  {
+   "text": "A watermark tracks how far event time has safely progressed. When it passes a minute, that window is published.",
+   "dur": 6.618
+  },
+  {
+   "text": "A very late click still counts. It sends an update to the minute that was already published.",
+   "dur": 5.043
+  },
+  {
+   "text": "Clicks get retried by browsers and networks.",
+   "dur": 2.572
+  },
+  {
+   "text": "So the same click id can arrive twice.",
+   "dur": 2.259
+  },
+  {
+   "text": "Keep recent click ids, and drop any you've already counted.",
+   "dur": 3.49
+  },
+  {
+   "text": "The aggregator also saves checkpoints: its counts and its position in the log, together.",
+   "dur": 5.178
+  },
+  {
+   "text": "If it crashes, it restarts from the checkpoint and replays from there. Nothing is lost and nothing is counted twice.",
+   "dur": 6.731
+  },
+  {
+   "text": "And results are written as upserts keyed by ad and minute, so writing the same result again does no harm.",
+   "dur": 6.034
+  },
+  {
+   "text": "One viral ad can take most of the clicks. Split it across partitions and add the parts up, like any hot key.",
+   "dur": 6.807
+  },
+  {
+   "text": "And some clicks are fake. A click farm sends five hundred clicks from one device.",
+   "dur": 4.581
+  },
+  {
+   "text": "Filter those out before they reach the bill.",
+   "dur": 2.146
+  },
+  {
+   "text": "Advertisers only pay for valid clicks, and they will ask you to prove it.",
+   "dur": 3.992
+  },
+  {
+   "text": "The stream gives dashboards numbers within seconds.",
+   "dur": 2.806
+  },
+  {
+   "text": "But every night, a batch job recounts everything from the raw click log, which is kept.",
+   "dur": 5.131
+  },
+  {
+   "text": "Where the two disagree, the batch wins.",
+   "dur": 2.078
+  },
+  {
+   "text": "And the invoice is built from those reconciled numbers.",
+   "dur": 2.901
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Log the click on the server, then redirect.",
+   "dur": 2.319
+  },
+  {
+   "text": "Count in windows by event time, with watermarks and late updates.",
+   "dur": 3.84
+  },
+  {
+   "text": "Deduplicate by click id.",
+   "dur": 1.673
+  },
+  {
+   "text": "Checkpoints plus idempotent upserts give exactly once.",
+   "dur": 3.115
+  },
+  {
+   "text": "Filter fraud, and reconcile before you bill.",
+   "dur": 2.589
+  },
+  {
+   "text": "Now open the click aggregation playground in this lesson, and replay clicks after a crash.",
+   "dur": 5.24
+  }
+ ]
+}

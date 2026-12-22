@@ -1,0 +1,138 @@
+{
+ "src": "/explainers/hld/zero-downtime-db-migration/voice.mp3?v=268a85af62",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Moving a live system to a new database with no downtime, explained from zero in about three minutes.",
+   "dur": 6.26
+  },
+  {
+   "text": "No failed requests, no lost data, and a way back at every step.",
+   "dur": 3.972
+  },
+  {
+   "text": "First, make sure all the code reaches the data through one data-access layer.",
+   "dur": 4.332
+  },
+  {
+   "text": "It decides, by feature flags, which database to read from and which to write to.",
+   "dur": 4.646
+  },
+  {
+   "text": "Then every later step is a flag change, not a deploy, and can be undone in seconds.",
+   "dur": 5.202
+  },
+  {
+   "text": "Users keep using MySQL as normal.",
+   "dur": 2.372
+  },
+  {
+   "text": "Take a snapshot and copy it to MongoDB, slowly enough not to hurt production.",
+   "dur": 5.052
+  },
+  {
+   "text": "Meanwhile, change data capture streams every change made since the snapshot.",
+   "dur": 4.562
+  },
+  {
+   "text": "It reads MySQL's own binlog, so nothing written during the long copy is missed.",
+   "dur": 5.163
+  },
+  {
+   "text": "Soon MongoDB is just seconds behind.",
+   "dur": 2.522
+  },
+  {
+   "text": "The app still writes only to MySQL. Writing to both from the app is how the two drift apart.",
+   "dur": 5.62
+  },
+  {
+   "text": "Before trusting the copy, check it. Counts first, then checksums over ranges of rows.",
+   "dur": 5.194
+  },
+  {
+   "text": "Then shadow reads: users are served from MySQL, but every read also goes to MongoDB in the background, and every difference is logged.",
+   "dur": 9.301
+  },
+  {
+   "text": "Fix what they find, a date format or a missing field, until the differences reach zero.",
+   "dur": 5.25
+  },
+  {
+   "text": "Now move reads over gradually: one percent, ten, half, all.",
+   "dur": 3.813
+  },
+  {
+   "text": "If errors or latency rise, flip the flag back.",
+   "dur": 2.829
+  },
+  {
+   "text": "The write cutover is the only tense moment. Pause writes for a few seconds. Requests wait briefly instead of failing.",
+   "dur": 7.094
+  },
+  {
+   "text": "Let change data capture drain until MongoDB has every write.",
+   "dur": 4.088
+  },
+  {
+   "text": "Flip the write flag to MongoDB…",
+   "dur": 2.156
+  },
+  {
+   "text": "…and resume.",
+   "dur": 0.785
+  },
+  {
+   "text": "Now run the sync the other way, from MongoDB back to MySQL, so MySQL stays current and rolling back is still one flag.",
+   "dur": 8.267
+  },
+  {
+   "text": "Keep that running for days, and only then retire MySQL.",
+   "dur": 3.7
+  },
+  {
+   "text": "Moving to a different kind of database also means translating the data model.",
+   "dur": 4.297
+  },
+  {
+   "text": "Two tables, orders and order items, become one document with the items inside.",
+   "dur": 4.979
+  },
+  {
+   "text": "Design documents around how the app reads. Items that are always loaded with their order belong inside it.",
+   "dur": 6.329
+  },
+  {
+   "text": "Joins become embedded data or extra lookups, and anything that relied on multi-row transactions needs a fresh look.",
+   "dur": 7.526
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "One data-access layer, and every step is a flag.",
+   "dur": 2.891
+  },
+  {
+   "text": "Snapshot plus change data capture, with no dual writes from the app.",
+   "dur": 4.067
+  },
+  {
+   "text": "Checksums and shadow reads, until there are zero differences.",
+   "dur": 3.477
+  },
+  {
+   "text": "Move reads gradually, then a short, drained write cutover.",
+   "dur": 3.558
+  },
+  {
+   "text": "And a reverse sync keeps the way back open.",
+   "dur": 2.154
+  },
+  {
+   "text": "Now open the MySQL to MongoDB comparison in this lesson, and see how each table becomes a document.",
+   "dur": 7.125
+  }
+ ]
+}

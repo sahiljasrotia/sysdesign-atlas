@@ -1,0 +1,134 @@
+{
+ "src": "/explainers/hld/web-crawler/voice.mp3?v=d0b9ef6e00",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a web crawler, explained from zero in about three minutes.",
+   "dur": 3.858
+  },
+  {
+   "text": "Fetch a billion pages a week, without hammering anyone's site.",
+   "dur": 3.467
+  },
+  {
+   "text": "The loop is simple. Take a URL from the frontier…",
+   "dur": 3.047
+  },
+  {
+   "text": "…fetch the page…",
+   "dur": 1.036
+  },
+  {
+   "text": "…parse out its links…",
+   "dur": 1.178
+  },
+  {
+   "text": "…and check which of them you've already seen.",
+   "dur": 1.867
+  },
+  {
+   "text": "The new ones go back into the frontier, and around it goes.",
+   "dur": 3.129
+  },
+  {
+   "text": "The hard parts are deciding what to fetch next, how fast to hit each site, and what to skip.",
+   "dur": 5.202
+  },
+  {
+   "text": "The frontier has two halves. In front, priority queues: important pages, like news home pages, go first.",
+   "dur": 6.989
+  },
+  {
+   "text": "Behind them, URLs are routed into one queue per host.",
+   "dur": 3.639
+  },
+  {
+   "text": "Each host queue has its own timer. A big site might take a request a second; a small blog, one every five seconds.",
+   "dur": 7.331
+  },
+  {
+   "text": "That way a hundred links to the same small site never become a burst that knocks it over.",
+   "dur": 4.828
+  },
+  {
+   "text": "And before fetching anything from a site, read its robots dot text, and skip what it disallows.",
+   "dur": 5.562
+  },
+  {
+   "text": "Many URLs point at the same page: different case, tracking parameters, a fragment at the end.",
+   "dur": 5.87
+  },
+  {
+   "text": "So normalise every URL first, then check it against a seen-set.",
+   "dur": 4.035
+  },
+  {
+   "text": "If it's there, skip it.",
+   "dur": 1.225
+  },
+  {
+   "text": "With billions of URLs, a Bloom filter keeps the seen-set in memory. Once in a while it skips a page it hasn't seen, which is a fine trade.",
+   "dur": 9.006
+  },
+  {
+   "text": "Some pages have the same content under a different URL, like a mirror site. A SimHash of the text catches those near-duplicates.",
+   "dur": 7.961
+  },
+  {
+   "text": "Some sites are endless. A calendar with a next-month link generates new pages forever.",
+   "dur": 5.434
+  },
+  {
+   "text": "So put limits on everything: depth, pages per host, and URL length.",
+   "dur": 4.433
+  },
+  {
+   "text": "Each site gets a budget, and when it's spent, the crawler moves on.",
+   "dur": 3.56
+  },
+  {
+   "text": "The web changes, so pages are fetched again. But not on one schedule.",
+   "dur": 4.257
+  },
+  {
+   "text": "A news home page changes every few minutes. An old blog post, maybe never.",
+   "dur": 4.737
+  },
+  {
+   "text": "Record how often each page actually changed on past visits, and schedule its next visit from that.",
+   "dur": 6.104
+  },
+  {
+   "text": "To scale out, split the work by host across machines. Each host then lives on one machine, which keeps its politeness timer in one place.",
+   "dur": 8.454
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "The frontier has priority in front, and one queue per host behind.",
+   "dur": 3.847
+  },
+  {
+   "text": "Respect robots dot text, and a rate for each host.",
+   "dur": 3.208
+  },
+  {
+   "text": "Normalise URLs, and keep a seen-set in a Bloom filter.",
+   "dur": 3.634
+  },
+  {
+   "text": "SimHash catches near-duplicate content.",
+   "dur": 2.428
+  },
+  {
+   "text": "Budgets stop traps, and pages are recrawled by how often they change.",
+   "dur": 4.143
+  },
+  {
+   "text": "Now open the crawler playground in this lesson, and watch one global queue hammer a small site.",
+   "dur": 5.633
+  }
+ ]
+}

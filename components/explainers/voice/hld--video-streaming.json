@@ -1,0 +1,142 @@
+{
+ "src": "/explainers/hld/video-streaming/voice.mp3?v=92486b6aef",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a video platform like YouTube or Netflix, explained from zero in about three minutes.",
+   "dur": 5.927
+  },
+  {
+   "text": "One upload has to play smoothly on a phone on a train and on a 4K television.",
+   "dur": 5.042
+  },
+  {
+   "text": "A creator uploads a two gigabyte video. Never stream those bytes through your own API servers.",
+   "dur": 6.06
+  },
+  {
+   "text": "Instead, the API signs an upload URL…",
+   "dur": 2.906
+  },
+  {
+   "text": "…and the app sends the file straight to object storage, in parts of a few megabytes each.",
+   "dur": 4.959
+  },
+  {
+   "text": "Each part is stored on its own.",
+   "dur": 1.693
+  },
+  {
+   "text": "So when the train goes into a tunnel at part four, the upload resumes from part four, not from zero.",
+   "dur": 5.948
+  },
+  {
+   "text": "The raw file is huge and plays on nothing. It has to be transcoded.",
+   "dur": 4.122
+  },
+  {
+   "text": "Encoding a whole hour of 4K on one machine takes hours. So split it into small chunks first.",
+   "dur": 5.836
+  },
+  {
+   "text": "Hundreds of workers encode the chunks in parallel, and the video is ready in minutes.",
+   "dur": 4.753
+  },
+  {
+   "text": "Each chunk is encoded into a ladder of qualities, from 240p for a weak phone signal up to 4K.",
+   "dur": 6.443
+  },
+  {
+   "text": "And when a worker dies, only its chunk is retried. The job is a graph of small tasks, not one long one.",
+   "dur": 6.574
+  },
+  {
+   "text": "Each quality is cut into short segments, a few seconds each, and a manifest lists them all.",
+   "dur": 5.28
+  },
+  {
+   "text": "The player doesn't download a video. It downloads one segment after another.",
+   "dur": 4.317
+  },
+  {
+   "text": "Before every segment it chooses a quality. Here, 1080p with twenty seconds already buffered.",
+   "dur": 5.945
+  },
+  {
+   "text": "In a tunnel the speed drops, so the next segments come at 480p. The picture gets softer, but it never stops.",
+   "dur": 6.997
+  },
+  {
+   "text": "Out of the tunnel, it climbs back step by step, not all at once.",
+   "dur": 3.506
+  },
+  {
+   "text": "Players that look at the buffer, not just the last download speed, switch less and stall less.",
+   "dur": 5.257
+  },
+  {
+   "text": "A premiere starts, and two hundred thousand people press play in the same minute.",
+   "dur": 4.06
+  },
+  {
+   "text": "Segments are served from CDN edges near the viewers, never from your servers directly.",
+   "dur": 5.158
+  },
+  {
+   "text": "Behind the edges sits a shield cache, one per region, and only the shield talks to the origin.",
+   "dur": 5.818
+  },
+  {
+   "text": "The trick that saves the premiere is request collapsing. Two hundred thousand requests for segment one reach the edge at once. It sends one fetch upstream and makes the rest wait for it.",
+   "dur": 10.95
+  },
+  {
+   "text": "With a shield in between, the origin sees a handful of requests instead of thousands of cache misses.",
+   "dur": 6.056
+  },
+  {
+   "text": "Views follow a long tail. A small share of videos gets most of the views, and those stay warm at the edges.",
+   "dur": 6.639
+  },
+  {
+   "text": "The rest get a few views each. Caching all of them everywhere would be wasteful, so they come from regional caches or the origin.",
+   "dur": 7.192
+  },
+  {
+   "text": "When you know a hit is coming, like a new season tonight, push it to the edges overnight before anyone asks.",
+   "dur": 6.153
+  },
+  {
+   "text": "And because bandwidth is the biggest bill, the most watched videos are worth re-encoding with slower, more efficient codecs.",
+   "dur": 7.063
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Upload in parts, straight to storage, so it can resume.",
+   "dur": 2.975
+  },
+  {
+   "text": "Transcode small chunks in parallel into a ladder of qualities.",
+   "dur": 3.633
+  },
+  {
+   "text": "Short segments and a manifest let the player adapt as it goes.",
+   "dur": 3.642
+  },
+  {
+   "text": "Edges, a shield, and request collapsing protect the origin.",
+   "dur": 3.593
+  },
+  {
+   "text": "Keep the hits warm, and push what's coming before it's asked for.",
+   "dur": 3.221
+  },
+  {
+   "text": "Now open the streaming playground in this lesson, and run the premiere with two hundred thousand viewers.",
+   "dur": 5.458
+  }
+ ]
+}

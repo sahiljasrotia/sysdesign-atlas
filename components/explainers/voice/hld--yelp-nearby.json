@@ -1,0 +1,126 @@
+{
+ "src": "/explainers/hld/yelp-nearby/voice.mp3?v=0c57e85fdb",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing nearby search like Yelp, explained from zero in about three minutes.",
+   "dur": 4.607
+  },
+  {
+   "text": "Find good places near you, that are open right now.",
+   "dur": 2.822
+  },
+  {
+   "text": "Measuring the distance to every place on Earth, for every search, is hopeless.",
+   "dur": 4.288
+  },
+  {
+   "text": "So cut the map into cells, and store each place with its cell id, like a geohash or an S2 cell.",
+   "dur": 6.002
+  },
+  {
+   "text": "A search looks at your cell and its eight neighbours, because the nearest pizza may be just across a cell border.",
+   "dur": 5.855
+  },
+  {
+   "text": "Now a search is a filter on a short list of cell ids, done in a search index, not the primary database.",
+   "dur": 6.444
+  },
+  {
+   "text": "How far to search? Downtown, one kilometre holds four hundred places.",
+   "dur": 4.361
+  },
+  {
+   "text": "In the suburbs, the same kilometre holds none, and the user sees no results while there's pizza three kilometres away.",
+   "dur": 6.922
+  },
+  {
+   "text": "A fixed radius fails both ways.",
+   "dur": 1.92
+  },
+  {
+   "text": "So start small, and double the radius…",
+   "dur": 2.244
+  },
+  {
+   "text": "…until there are enough matches, say twenty.",
+   "dur": 2.125
+  },
+  {
+   "text": "Ranking. Luigi's has one five-star review. Bella has twelve hundred reviews averaging four point seven.",
+   "dur": 6.809
+  },
+  {
+   "text": "A plain average ranks Luigi's first, which is silly. A Bayesian average starts every place near the overall mean, and lets its reviews pull it away.",
+   "dur": 9.078
+  },
+  {
+   "text": "One review barely moves Luigi's. Twelve hundred keep Bella high.",
+   "dur": 4.051
+  },
+  {
+   "text": "The final score blends distance, rating, whether it's open, and how well it matches what was typed.",
+   "dur": 5.756
+  },
+  {
+   "text": "Open now sounds easy. A place's hours are stored with its time zone.",
+   "dur": 4.322
+  },
+  {
+   "text": "Check them in the place's local time, never the server's.",
+   "dur": 3.187
+  },
+  {
+   "text": "And hours that run past midnight belong to the day they started, so half past eleven on Saturday is still open.",
+   "dur": 6.896
+  },
+  {
+   "text": "The search index is a copy of the places database.",
+   "dur": 3.033
+  },
+  {
+   "text": "Each change in the database is read from its change log into Kafka…",
+   "dur": 3.867
+  },
+  {
+   "text": "…and an indexer applies it within seconds.",
+   "dur": 2.073
+  },
+  {
+   "text": "Compare a nightly rebuild, where a place that closed this morning stays in results all day, and people walk to a locked door.",
+   "dur": 7.172
+  },
+  {
+   "text": "Change data capture reads the database's own log, so no change is skipped, and the app never has to write to two places.",
+   "dur": 7.535
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Search a cell and its neighbours, in a search index.",
+   "dur": 2.681
+  },
+  {
+   "text": "Use an adaptive radius: double it until there are enough results.",
+   "dur": 3.736
+  },
+  {
+   "text": "Bayesian ratings, blended with distance, open status and match.",
+   "dur": 3.893
+  },
+  {
+   "text": "Check opening hours in the place's own time zone.",
+   "dur": 2.779
+  },
+  {
+   "text": "And change data capture keeps the index fresh.",
+   "dur": 2.628
+  },
+  {
+   "text": "Now open the nearby search playground in this lesson, and try a fixed one kilometre radius.",
+   "dur": 5.462
+  }
+ ]
+}

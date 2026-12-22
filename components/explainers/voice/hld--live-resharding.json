@@ -1,0 +1,138 @@
+{
+ "src": "/explainers/hld/live-resharding/voice.mp3?v=a5a7e642bf",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Growing a sharded database from four shards to eight while traffic keeps flowing, explained from zero in about three minutes.",
+   "dur": 7.033
+  },
+  {
+   "text": "Disks are filling up, and the busiest shard is running hot.",
+   "dur": 3.147
+  },
+  {
+   "text": "The naive scheme puts a key on shard hash mod four.",
+   "dur": 2.926
+  },
+  {
+   "text": "Add a fifth shard, and the same key now maps somewhere else.",
+   "dur": 3.115
+  },
+  {
+   "text": "In fact, about eighty percent of all keys change home at once. That's a migration of nearly everything.",
+   "dur": 5.916
+  },
+  {
+   "text": "So never map keys straight to machines.",
+   "dur": 1.966
+  },
+  {
+   "text": "Instead, hash keys into many logical ranges, say a thousand and twenty-four, and keep a routing table from ranges to machines.",
+   "dur": 8.269
+  },
+  {
+   "text": "Four shards hold two hundred fifty-six ranges each.",
+   "dur": 3.136
+  },
+  {
+   "text": "The table has a version number.",
+   "dur": 1.659
+  },
+  {
+   "text": "Growing the cluster just means moving some ranges to the new shards, one at a time. No key is ever re-hashed.",
+   "dur": 6.649
+  },
+  {
+   "text": "Routers cache the table, and every request carries its version, so a router with an old copy is told to refresh.",
+   "dur": 6.736
+  },
+  {
+   "text": "Range nine moves from shard two to the new shard five. Shard two keeps serving it all along.",
+   "dur": 5.788
+  },
+  {
+   "text": "Copy the range across…",
+   "dur": 1.387
+  },
+  {
+   "text": "…throttled, so live traffic doesn't notice.",
+   "dur": 2.485
+  },
+  {
+   "text": "Then replay the change stream: every write made to range nine since the copy began.",
+   "dur": 4.839
+  },
+  {
+   "text": "Soon shard five is only milliseconds behind.",
+   "dur": 2.823
+  },
+  {
+   "text": "Verify with checksums over the range before anything switches.",
+   "dur": 3.555
+  },
+  {
+   "text": "Now the switch. Block writes to range nine, just for a few milliseconds.",
+   "dur": 4.522
+  },
+  {
+   "text": "Let the last changes drain to shard five.",
+   "dur": 2.215
+  },
+  {
+   "text": "Publish routing version eighteen: range nine lives on shard five.",
+   "dur": 4.224
+  },
+  {
+   "text": "And shard two now rejects writes for range nine from any router still on the old version. That's the fence.",
+   "dur": 6.391
+  },
+  {
+   "text": "Only one range pauses, for milliseconds, and the other thousand-odd ranges never notice.",
+   "dur": 5.632
+  },
+  {
+   "text": "If anything looks wrong, point range nine back. Shard two still has the data until cleanup.",
+   "dur": 5.429
+  },
+  {
+   "text": "One last trap: a single huge tenant can be forty percent of a shard's load.",
+   "dur": 4.53
+  },
+  {
+   "text": "Splitting ranges won't help, because it's one key. Give that tenant a range or a shard of its own.",
+   "dur": 5.698
+  },
+  {
+   "text": "Plan moves by actual load and size, not by the number of ranges.",
+   "dur": 4.136
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Never map hash mod N straight onto machines.",
+   "dur": 2.44
+  },
+  {
+   "text": "Use many logical ranges, and a versioned routing table.",
+   "dur": 3.592
+  },
+  {
+   "text": "A throttled copy, then catch up from the change stream.",
+   "dur": 2.918
+  },
+  {
+   "text": "Verify, then cut over one range at a time, with a fence.",
+   "dur": 3.428
+  },
+  {
+   "text": "And hot tenants get a range of their own.",
+   "dur": 2.232
+  },
+  {
+   "text": "Now open the resharding playground in this lesson, and add one shard with hash mod N.",
+   "dur": 4.969
+  }
+ ]
+}

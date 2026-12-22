@@ -1,0 +1,134 @@
+{
+ "src": "/explainers/hld/dropbox/voice.mp3?v=47bd3c92be",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing file sync like Dropbox or Google Drive, explained from zero in about three minutes.",
+   "dur": 5.901
+  },
+  {
+   "text": "Save a file on your laptop, and it appears on your phone a moment later.",
+   "dur": 3.877
+  },
+  {
+   "text": "Split the problem in two.",
+   "dur": 1.398
+  },
+  {
+   "text": "The file's bytes go in blocks of a few megabytes, straight to blob storage, each named by the hash of its content.",
+   "dur": 6.624
+  },
+  {
+   "text": "Then a small commit tells the metadata database: report dot pdf is now this list of block hashes.",
+   "dur": 6.611
+  },
+  {
+   "text": "The heavy bytes never pass through your API servers, and the commit is tiny.",
+   "dur": 4.168
+  },
+  {
+   "text": "How you cut blocks matters. With fixed-size blocks, insert one line at the top of a file…",
+   "dur": 5.333
+  },
+  {
+   "text": "…and every boundary shifts. Every block looks new, and the whole file is uploaded again.",
+   "dur": 5.143
+  },
+  {
+   "text": "Content-defined chunking instead cuts where a rolling hash of the content hits a pattern.",
+   "dur": 5.318
+  },
+  {
+   "text": "Insert a line, and only the block around it changes.",
+   "dur": 3.101
+  },
+  {
+   "text": "Every other block has the same hash as before, so it's never sent again. That's delta sync almost for free.",
+   "dur": 6.444
+  },
+  {
+   "text": "Before uploading a block, the client asks: do you already have this hash? Often the answer is yes.",
+   "dur": 5.456
+  },
+  {
+   "text": "The same block, from any file, is stored only once.",
+   "dur": 2.962
+  },
+  {
+   "text": "So a video copied into fifty shared folders still takes the space of one.",
+   "dur": 4.37
+  },
+  {
+   "text": "How does the phone find out? Every change in a folder tree, called a namespace, is appended to its journal.",
+   "dur": 6.265
+  },
+  {
+   "text": "Each device keeps a cursor: the last journal entry it applied.",
+   "dur": 3.481
+  },
+  {
+   "text": "It holds a long-poll open: tell me anything after ten forty-one.",
+   "dur": 3.993
+  },
+  {
+   "text": "The moment something changes, the request returns with just the new entries.",
+   "dur": 4.159
+  },
+  {
+   "text": "The phone applies them, fetches any missing blocks, and moves its cursor.",
+   "dur": 3.918
+  },
+  {
+   "text": "Offline for a week? The same request simply returns more entries.",
+   "dur": 3.969
+  },
+  {
+   "text": "Now the laptop edits a file offline…",
+   "dur": 2.234
+  },
+  {
+   "text": "…while the phone edits the same file and syncs first.",
+   "dur": 2.592
+  },
+  {
+   "text": "When the laptop comes back, its commit says: I'm based on version five. But the file is already at six.",
+   "dur": 6.303
+  },
+  {
+   "text": "So rather than overwrite, the server keeps both, as a conflicted copy. Nobody's edit is lost.",
+   "dur": 5.745
+  },
+  {
+   "text": "And deleting blocks is careful: only once no commit refers to them, and after a grace period, so a block from an upload still in flight is never removed.",
+   "dur": 9.365
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Blocks go to blob storage, and a tiny commit goes to metadata.",
+   "dur": 3.872
+  },
+  {
+   "text": "Content-defined chunking means an insert re-sends one block.",
+   "dur": 3.754
+  },
+  {
+   "text": "Blocks are deduplicated by hash, once across everyone.",
+   "dur": 3.323
+  },
+  {
+   "text": "A journal per namespace, with cursors and long-polling.",
+   "dur": 3.066
+  },
+  {
+   "text": "Conflicted copies instead of lost edits, and careful garbage collection.",
+   "dur": 4.271
+  },
+  {
+   "text": "Now open the file sync playground in this lesson, and insert a line at the top with fixed-size blocks.",
+   "dur": 5.953
+  }
+ ]
+}

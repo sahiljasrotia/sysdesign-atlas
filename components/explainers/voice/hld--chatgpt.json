@@ -1,0 +1,126 @@
+{
+ "src": "/explainers/hld/chatgpt/voice.mp3?v=1778ffadfc",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a chat app on top of a large language model, like ChatGPT, explained from zero in about three minutes.",
+   "dur": 7.67
+  },
+  {
+   "text": "The expensive part is the GPUs, and everything is built around using them well.",
+   "dur": 4.812
+  },
+  {
+   "text": "A long answer takes the model twenty seconds to write.",
+   "dur": 2.903
+  },
+  {
+   "text": "Waiting for all of it feels broken.",
+   "dur": 1.872
+  },
+  {
+   "text": "So stream it. The first words appear in half a second, and the rest flows in as it's generated.",
+   "dur": 5.464
+  },
+  {
+   "text": "Tokens travel over server-sent events, and the number users notice most is the time to the first token.",
+   "dur": 6.189
+  },
+  {
+   "text": "A GPU doesn't answer one person at a time. Each step, it writes the next token for a whole batch of answers.",
+   "dur": 6.968
+  },
+  {
+   "text": "With static batching, a slot whose answer finished early sits idle until the longest answer in the batch is done.",
+   "dur": 6.612
+  },
+  {
+   "text": "With continuous batching, a waiting request takes the free slot at the very next step.",
+   "dur": 4.958
+  },
+  {
+   "text": "That roughly doubles how many answers the same GPUs can produce.",
+   "dur": 3.898
+  },
+  {
+   "text": "Before writing, the model reads the whole conversation so far, and stores what it computed in a KV cache in GPU memory.",
+   "dur": 7.918
+  },
+  {
+   "text": "That cache lives on one replica.",
+   "dur": 1.809
+  },
+  {
+   "text": "So send the next message of conversation forty-two back to the same replica.",
+   "dur": 4.393
+  },
+  {
+   "text": "The earlier messages are already processed, so the first token comes sooner and the GPU does less work. Random load balancing would throw that away.",
+   "dur": 9.078
+  },
+  {
+   "text": "A launch goes viral, and demand outruns the GPUs, which can't be added in seconds.",
+   "dur": 5.564
+  },
+  {
+   "text": "So paying customers get their own queue, served first…",
+   "dur": 2.985
+  },
+  {
+   "text": "…and the free tier gets quotas, and a smaller model when things are busy.",
+   "dur": 3.875
+  },
+  {
+   "text": "A request that would wait a full minute is told right away that we're at capacity.",
+   "dur": 4.318
+  },
+  {
+   "text": "And rate limits count tokens, not requests, because one giant prompt costs as much as a hundred small ones.",
+   "dur": 6.684
+  },
+  {
+   "text": "Phones drop connections in the middle of answers.",
+   "dur": 2.526
+  },
+  {
+   "text": "So the answer keeps generating on the server, and is saved as it goes.",
+   "dur": 3.933
+  },
+  {
+   "text": "When the app reconnects, it asks for the rest, starting from the last token it received.",
+   "dur": 4.904
+  },
+  {
+   "text": "No GPU work is wasted, and nobody is left with half an answer.",
+   "dur": 4.31
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Stream tokens, because time to the first token matters most.",
+   "dur": 3.653
+  },
+  {
+   "text": "Continuous batching keeps the GPUs full.",
+   "dur": 2.71
+  },
+  {
+   "text": "Route by conversation, to reuse the KV cache.",
+   "dur": 3.157
+  },
+  {
+   "text": "Separate queues per tier, and reject early when full.",
+   "dur": 2.845
+  },
+  {
+   "text": "Limit by tokens, and make answers resumable.",
+   "dur": 2.833
+  },
+  {
+   "text": "Now open the chat assistant playground in this lesson, and switch to static batching.",
+   "dur": 4.743
+  }
+ ]
+}

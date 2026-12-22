@@ -1,0 +1,138 @@
+{
+ "src": "/explainers/hld/job-scheduler/voice.mp3?v=34358fa414",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a distributed job scheduler, explained from zero in about three minutes.",
+   "dur": 5.009
+  },
+  {
+   "text": "Millions of jobs, each one run when it's due, and effectively once.",
+   "dur": 3.766
+  },
+  {
+   "text": "The naive scheduler asks the database every second: which jobs are due?",
+   "dur": 4.323
+  },
+  {
+   "text": "With a hundred million jobs, that scans the table again and again.",
+   "dur": 3.803
+  },
+  {
+   "text": "Instead, store each job in a bucket for the minute it's due.",
+   "dur": 3.255
+  },
+  {
+   "text": "Each minute, the dispatcher reads only that one bucket, a small, fast read.",
+   "dur": 4.193
+  },
+  {
+   "text": "Then an in-memory timer fires each job at its exact second.",
+   "dur": 3.789
+  },
+  {
+   "text": "A worker claims a due job, and gets a lease: thirty seconds to finish or check in.",
+   "dur": 4.818
+  },
+  {
+   "text": "While it works, it sends heartbeats, and each one extends the lease.",
+   "dur": 3.49
+  },
+  {
+   "text": "Worker A crashes. No more heartbeats.",
+   "dur": 2.243
+  },
+  {
+   "text": "When the lease expires, the job is free again, and worker B claims it.",
+   "dur": 3.879
+  },
+  {
+   "text": "The claim itself is one conditional update: take it only if nobody holds a live lease. Exactly one worker wins.",
+   "dur": 7.257
+  },
+  {
+   "text": "Leases have a catch. Worker A sends the email, then freezes before it reports done.",
+   "dur": 5.069
+  },
+  {
+   "text": "Its lease expires, and worker B runs the job again. The email goes twice.",
+   "dur": 4.681
+  },
+  {
+   "text": "No scheduler can promise exactly once. It can promise at least once.",
+   "dur": 4.345
+  },
+  {
+   "text": "So pass a key made from the job and the run number, and let the email provider ignore a repeat.",
+   "dur": 5.551
+  },
+  {
+   "text": "Handlers must be idempotent. Running twice must do no harm.",
+   "dur": 3.59
+  },
+  {
+   "text": "Jobs fail, often because something they call is down. So retry, waiting longer each time.",
+   "dur": 5.693
+  },
+  {
+   "text": "Add random jitter, so ten thousand jobs that failed together don't all retry in the same second.",
+   "dur": 5.884
+  },
+  {
+   "text": "After the last attempt, move the job to a dead-letter queue.",
+   "dur": 3.231
+  },
+  {
+   "text": "A person looks at it later, and one broken job never blocks the others.",
+   "dur": 4.336
+  },
+  {
+   "text": "People love round numbers. Every hourly cron job fires at exactly the top of the hour…",
+   "dur": 5.712
+  },
+  {
+   "text": "…so a million jobs come due in the same second.",
+   "dur": 2.524
+  },
+  {
+   "text": "Most of them don't care about the exact second. Add a small random offset when the job is created.",
+   "dur": 5.729
+  },
+  {
+   "text": "The spike flattens into a few calm minutes.",
+   "dur": 2.192
+  },
+  {
+   "text": "And give each tenant a fair share of workers, so one customer's million jobs can't delay everyone else's.",
+   "dur": 6.2
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Minute buckets, plus an in-memory timer.",
+   "dur": 2.247
+  },
+  {
+   "text": "Claims with leases, kept alive by heartbeats.",
+   "dur": 2.84
+  },
+  {
+   "text": "At least once, so handlers are idempotent.",
+   "dur": 2.442
+  },
+  {
+   "text": "Backoff with jitter, then a dead-letter queue.",
+   "dur": 2.29
+  },
+  {
+   "text": "Spread out round-number jobs, and give each tenant a fair share.",
+   "dur": 3.467
+  },
+  {
+   "text": "Now open the scheduler playground in this lesson, and crash a worker that has no lease.",
+   "dur": 4.907
+  }
+ ]
+}

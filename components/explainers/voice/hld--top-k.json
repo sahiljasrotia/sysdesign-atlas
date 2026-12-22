@@ -1,0 +1,114 @@
+{
+ "src": "/explainers/hld/top-k/voice.mp3?v=bc620cf541",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a top videos chart, explained from zero in about three minutes.",
+   "dur": 4.305
+  },
+  {
+   "text": "The hundred most viewed videos of the last hour, updated every minute, at a million views a second.",
+   "dur": 5.706
+  },
+  {
+   "text": "The obvious design: a views column, plus one for every view.",
+   "dur": 3.699
+  },
+  {
+   "text": "That's a million writes a second, and one viral video turns a single row into the hottest lock in the database.",
+   "dur": 6.517
+  },
+  {
+   "text": "Worse, finding the top hundred still means sorting every row, on every read.",
+   "dur": 4.425
+  },
+  {
+   "text": "Instead, views flow as events into a stream.",
+   "dur": 2.557
+  },
+  {
+   "text": "Partition it by video id, so every view of a given video goes to the same counter.",
+   "dur": 5.124
+  },
+  {
+   "text": "Each counter adds up views in memory, and flushes a total once a second, not once a view.",
+   "dur": 5.197
+  },
+  {
+   "text": "Every counter keeps its own top hundred, and a merger combines them.",
+   "dur": 3.88
+  },
+  {
+   "text": "Because each video lives in exactly one partition, its full count is in one place, and the merged top hundred is exact. With random partitions, it wouldn't be.",
+   "dur": 10.324
+  },
+  {
+   "text": "Then a live event takes thirty percent of all views, and its one partition can't keep up.",
+   "dur": 4.878
+  },
+  {
+   "text": "So salt the hot key: split it across several sub-keys…",
+   "dur": 3.331
+  },
+  {
+   "text": "…count each on a different partition, and let a second stage add the pieces back together.",
+   "dur": 4.899
+  },
+  {
+   "text": "Only the handful of hot videos need this. Everything else stays simple.",
+   "dur": 3.959
+  },
+  {
+   "text": "The last hour moves every minute. Recounting an hour of views each minute would be slow.",
+   "dur": 5.042
+  },
+  {
+   "text": "So keep counts in one-minute buckets. The last hour is just the sum of the last sixty.",
+   "dur": 4.992
+  },
+  {
+   "text": "Each minute, add the newest bucket and subtract the one that fell out of the window.",
+   "dur": 4.293
+  },
+  {
+   "text": "Exact counts for billions of videos, most with one or two views, take a lot of memory.",
+   "dur": 4.983
+  },
+  {
+   "text": "A Count-Min sketch is a small, fixed grid of counters. It can overcount a little, but it never undercounts.",
+   "dur": 6.191
+  },
+  {
+   "text": "Use it to spot the likely winners, keep exact counts just for those, and serve a top hundred that's precomputed every minute, so reads never sort anything.",
+   "dur": 9.693
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Never add one to a database row for every view.",
+   "dur": 2.933
+  },
+  {
+   "text": "Pre-aggregate in a stream, partitioned by video.",
+   "dur": 2.871
+  },
+  {
+   "text": "Merge the per-partition top lists, and the result is exact.",
+   "dur": 3.488
+  },
+  {
+   "text": "Salt hot videos, and add them up in a second stage.",
+   "dur": 2.927
+  },
+  {
+   "text": "Minute buckets for windows, and a sketch when memory runs short.",
+   "dur": 3.491
+  },
+  {
+   "text": "Now open the top-K playground in this lesson, and merge top lists from random partitions.",
+   "dur": 5.416
+  }
+ ]
+}

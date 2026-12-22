@@ -1,0 +1,142 @@
+{
+ "src": "/explainers/hld/metrics-monitoring/voice.mp3?v=8aa2862cc2",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a metrics and monitoring system like Prometheus or Datadog, explained from zero in about three minutes.",
+   "dur": 7.28
+  },
+  {
+   "text": "Millions of numbers a second in, and the right person paged when something breaks.",
+   "dur": 4.405
+  },
+  {
+   "text": "Everything starts with a metric name and some labels: requests to checkout, with status five hundred, in Europe.",
+   "dur": 6.531
+  },
+  {
+   "text": "Every fifteen seconds, that series gets a new sample: a time and a value.",
+   "dur": 4.412
+  },
+  {
+   "text": "A name plus one set of label values is one time series.",
+   "dur": 3.596
+  },
+  {
+   "text": "And every different combination of label values is another series. Remember that.",
+   "dur": 4.577
+  },
+  {
+   "text": "Agents collect the numbers from every service…",
+   "dur": 2.399
+  },
+  {
+   "text": "…and send them through a queue, which absorbs bursts…",
+   "dur": 2.671
+  },
+  {
+   "text": "…to ingesters that keep the last couple of hours in memory, with a write-ahead log for safety…",
+   "dur": 5.214
+  },
+  {
+   "text": "…and then write compressed blocks to storage.",
+   "dur": 2.137
+  },
+  {
+   "text": "With the queue in front, a burst or a slow ingester doesn't drop data.",
+   "dur": 3.927
+  },
+  {
+   "text": "Compression is huge here. Neighbouring timestamps and values barely change, so storing only the differences gets each sample down to a byte or two.",
+   "dur": 8.951
+  },
+  {
+   "text": "Labels with a few values each multiply to a few hundred series. Fine.",
+   "dur": 4.672
+  },
+  {
+   "text": "Now someone adds a user id label. Two million users times six hundred…",
+   "dur": 4.673
+  },
+  {
+   "text": "…is over a billion series, and the ingesters run out of memory.",
+   "dur": 3.603
+  },
+  {
+   "text": "Unbounded values, like user ids or request ids, never go in labels. They belong in logs and traces.",
+   "dur": 7.52
+  },
+  {
+   "text": "And the system enforces a series limit per service, rejecting new series beyond it.",
+   "dur": 4.793
+  },
+  {
+   "text": "Keep raw samples for a couple of weeks…",
+   "dur": 1.987
+  },
+  {
+   "text": "…five-minute rollups for a few months…",
+   "dur": 1.891
+  },
+  {
+   "text": "…and hourly ones for years.",
+   "dur": 1.5
+  },
+  {
+   "text": "A chart of the last year doesn't need a point every fifteen seconds. Each rollup keeps the min, max, sum and count.",
+   "dur": 6.781
+  },
+  {
+   "text": "So a thirty-day dashboard reads a few thousand points per line instead of a hundred and seventy thousand.",
+   "dur": 5.827
+  },
+  {
+   "text": "An alert is a rule: error rate above five percent, for five minutes.",
+   "dur": 4.118
+  },
+  {
+   "text": "The for five minutes part means a thirty-second blip doesn't wake anyone up.",
+   "dur": 4.199
+  },
+  {
+   "text": "When a shared dependency fails, two hundred pods alert together.",
+   "dur": 3.646
+  },
+  {
+   "text": "Grouping turns that into one page, checkout is failing, with a link to the runbook.",
+   "dur": 4.63
+  },
+  {
+   "text": "And watch the monitoring system from somewhere else, so it can't fail silently along with production.",
+   "dur": 5.143
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "A name plus labels is one series.",
+   "dur": 2.006
+  },
+  {
+   "text": "Agents, then a queue, then ingesters, then compressed blocks.",
+   "dur": 3.478
+  },
+  {
+   "text": "Guard cardinality. No ids in labels.",
+   "dur": 2.626
+  },
+  {
+   "text": "Downsample old data into retention tiers.",
+   "dur": 2.683
+  },
+  {
+   "text": "Alert only after a duration, group alerts, and watch the monitoring from outside.",
+   "dur": 4.949
+  },
+  {
+   "text": "Now open the metrics playground in this lesson, and add a user id label.",
+   "dur": 4.538
+  }
+ ]
+}

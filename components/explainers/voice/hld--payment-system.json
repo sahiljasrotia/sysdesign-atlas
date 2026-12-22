@@ -1,0 +1,154 @@
+{
+ "src": "/explainers/hld/payment-system/voice.mp3?v=73e70d9e0c",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Designing a payment system like Stripe, explained from zero in about four minutes.",
+   "dur": 4.652
+  },
+  {
+   "text": "Two rules: never lose money, and never charge anyone twice.",
+   "dur": 3.612
+  },
+  {
+   "text": "A shopper clicks pay. The request carries an idempotency key, made once for this checkout.",
+   "dur": 5.456
+  },
+  {
+   "text": "The payment service sends the charge on to the card network.",
+   "dur": 3.288
+  },
+  {
+   "text": "The response gets lost, so the app retries, with the same key.",
+   "dur": 3.499
+  },
+  {
+   "text": "The service finds that key in its table and returns the stored result. Nothing is charged a second time.",
+   "dur": 6.387
+  },
+  {
+   "text": "The rule is: one key per checkout, never a new key per retry. A fresh key on retry is exactly how double charges happen.",
+   "dur": 8.078
+  },
+  {
+   "text": "And the service passes its own key to the PSP, so its own retries are safe too.",
+   "dur": 4.83
+  },
+  {
+   "text": "Each payment moves through fixed states: created, authorised, captured, and maybe refunded.",
+   "dur": 5.618
+  },
+  {
+   "text": "Every move is a conditional update. Capture this payment, but only if it is still authorised.",
+   "dur": 5.469
+  },
+  {
+   "text": "If zero rows change, someone else already moved it, so do nothing.",
+   "dur": 3.767
+  },
+  {
+   "text": "That way a late failure message can't undo a capture, and a second capture is harmless.",
+   "dur": 5.145
+  },
+  {
+   "text": "The hardest moment: the service sends a charge, and the PSP never answers.",
+   "dur": 4.783
+  },
+  {
+   "text": "The tempting move is to mark it failed and let the shopper try again. But the first charge may have gone through, and now they pay twice.",
+   "dur": 7.724
+  },
+  {
+   "text": "Instead, mark the payment unknown, and keep asking the PSP about that key until you know what happened.",
+   "dur": 6.52
+  },
+  {
+   "text": "A timeout means unknown. Never treat it as failed.",
+   "dur": 2.918
+  },
+  {
+   "text": "The PSP also tells you what happened through webhooks. They can arrive late, twice, or in the wrong order.",
+   "dur": 6.28
+  },
+  {
+   "text": "Apply the first. A stale authorised event after the capture is ignored…",
+   "dur": 4.401
+  },
+  {
+   "text": "…because the event id is stored and checked, and a duplicate is skipped.",
+   "dur": 3.995
+  },
+  {
+   "text": "And states only move forward.",
+   "dur": 1.636
+  },
+  {
+   "text": "When in doubt, fetch the current state from the PSP, rather than trusting the order things arrived in.",
+   "dur": 5.838
+  },
+  {
+   "text": "Money is recorded in a double-entry ledger. Every movement takes from one account and gives to another.",
+   "dur": 5.973
+  },
+  {
+   "text": "The debits and credits of every payment always add up to the same amount. If they don't, you have a bug.",
+   "dur": 5.866
+  },
+  {
+   "text": "Entries are only ever appended. A refund is new entries, never an edit to old ones.",
+   "dur": 5.653
+  },
+  {
+   "text": "And all the lines of one payment are written in one transaction, so a crash never leaves half a payment behind.",
+   "dur": 6.374
+  },
+  {
+   "text": "Last, the safety net. Every night, compare your ledger with the settlement file from the PSP.",
+   "dur": 5.7
+  },
+  {
+   "text": "Line by line.",
+   "dur": 0.981
+  },
+  {
+   "text": "It finds the rare cases every other step missed: someone charged when you said it failed, or a capture the PSP never saw.",
+   "dur": 7.618
+  },
+  {
+   "text": "Each mismatch becomes a fix or a ticket. With money, you check everything.",
+   "dur": 4.468
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "One idempotency key per checkout, passed on to the PSP.",
+   "dur": 3.649
+  },
+  {
+   "text": "States move forward only, through conditional updates.",
+   "dur": 3.027
+  },
+  {
+   "text": "A timeout means unknown, so look it up.",
+   "dur": 2.169
+  },
+  {
+   "text": "Webhooks are deduplicated, and stale ones ignored.",
+   "dur": 3.068
+  },
+  {
+   "text": "A double-entry ledger, append-only, written in one transaction.",
+   "dur": 3.772
+  },
+  {
+   "text": "And reconcile with the PSP every night.",
+   "dur": 2.418
+  },
+  {
+   "text": "Now open the payments playground in this lesson, and try a timeout treated as a failure.",
+   "dur": 4.887
+  }
+ ]
+}
