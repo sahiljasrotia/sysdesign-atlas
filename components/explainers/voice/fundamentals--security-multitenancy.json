@@ -1,0 +1,126 @@
+{
+ "src": "/explainers/fundamentals/security-multitenancy/voice.mp3?v=f16ca7c89f",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Security and multi-tenancy, explained from zero in about three minutes.",
+   "dur": 4.495
+  },
+  {
+   "text": "Every request answers two questions: who is this, and what are they allowed to do?",
+   "dur": 4.43
+  },
+  {
+   "text": "Don't build login yourself. The user signs in with an identity provider, using OpenID Connect.",
+   "dur": 6.431
+  },
+  {
+   "text": "Your app receives a token that says who they are.",
+   "dur": 2.581
+  },
+  {
+   "text": "Keep access tokens short-lived, say fifteen minutes…",
+   "dur": 2.881
+  },
+  {
+   "text": "…and use a refresh token to get a new one quietly.",
+   "dur": 2.629
+  },
+  {
+   "text": "Then a stolen access token is only useful for a few minutes. OAuth is the related standard for letting one app act on a user's behalf in another.",
+   "dur": 9.337
+  },
+  {
+   "text": "A JWT carries its own signed claims, so any server can check it without a lookup.",
+   "dur": 5.293
+  },
+  {
+   "text": "But once issued, it can't be taken back until it expires.",
+   "dur": 3.392
+  },
+  {
+   "text": "A session id needs a lookup on every request…",
+   "dur": 3.118
+  },
+  {
+   "text": "…but you can revoke it instantly.",
+   "dur": 1.648
+  },
+  {
+   "text": "If you use JWTs, keep them short-lived, and keep a small deny-list for emergencies.",
+   "dur": 6.062
+  },
+  {
+   "text": "Authorization grows in steps. Roles first: admin, editor, viewer.",
+   "dur": 4.505
+  },
+  {
+   "text": "Then attributes, like the same department or working hours.",
+   "dur": 3.412
+  },
+  {
+   "text": "Then relationships: Ana can edit this document because she belongs to the team that owns its folder.",
+   "dur": 6.4
+  },
+  {
+   "text": "Sharing like Google Drive needs that last kind. Google's Zanzibar and open-source OpenFGA are built for it.",
+   "dur": 7.41
+  },
+  {
+   "text": "Services need identities too. With mutual TLS, both sides of every call show a certificate.",
+   "dur": 6.337
+  },
+  {
+   "text": "Being inside your network proves nothing on its own. Every call is authenticated, and secrets live in a secrets manager, never in code.",
+   "dur": 8.674
+  },
+  {
+   "text": "A SaaS product serves many customers, called tenants, from one system. The cheapest model is the pool: shared tables, a tenant id on every row, and row-level security.",
+   "dur": 11.353
+  },
+  {
+   "text": "In the middle, a bridge: a separate schema per tenant.",
+   "dur": 2.874
+  },
+  {
+   "text": "And the most isolated, a silo: a separate database, or a whole stack, per tenant.",
+   "dur": 4.989
+  },
+  {
+   "text": "Whatever the model, give every tenant its own rate limits, so one noisy customer can't slow the rest. Large customers may get their own encryption keys and their own cell.",
+   "dur": 10.732
+  },
+  {
+   "text": "Pools are cheaper and simpler. Silos isolate better.",
+   "dur": 3.245
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Log in through an identity provider, with short-lived access tokens.",
+   "dur": 4.103
+  },
+  {
+   "text": "JWTs are fast to check, but hard to revoke.",
+   "dur": 3.655
+  },
+  {
+   "text": "Permissions grow from roles, to attributes, to relationships.",
+   "dur": 3.533
+  },
+  {
+   "text": "Every service call is authenticated with mutual TLS.",
+   "dur": 3.801
+  },
+  {
+   "text": "And isolate tenants with a pool, a bridge, or a silo, plus per-tenant limits.",
+   "dur": 4.681
+  },
+  {
+   "text": "Now try the practice questions at the end of this lesson, starting with Drive-style sharing.",
+   "dur": 4.899
+  }
+ ]
+}

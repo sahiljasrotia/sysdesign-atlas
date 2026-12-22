@@ -1,0 +1,110 @@
+{
+ "src": "/explainers/fundamentals/interview-framework/voice.mp3?v=7e3669d480",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "The system design interview framework, explained from zero in about three minutes.",
+   "dur": 4.674
+  },
+  {
+   "text": "Forty five minutes, a blank board, and a vague prompt. A plan keeps you in control.",
+   "dur": 4.686
+  },
+  {
+   "text": "Here are six steps, each with a rough time budget.",
+   "dur": 2.939
+  },
+  {
+   "text": "First, clarify the scope. Then set targets: how fast, how available, how consistent, and at what cost.",
+   "dur": 6.495
+  },
+  {
+   "text": "Next, a few quick estimates, then the API and the data model.",
+   "dur": 3.748
+  },
+  {
+   "text": "Then the simplest architecture that works, and finally, the biggest block of time: deep dives on the hardest problems.",
+   "dur": 7.103
+  },
+  {
+   "text": "Before drawing a single box, pin down the problem: who the users are, what the system must do, and what you are leaving out.",
+   "dur": 7.056
+  },
+  {
+   "text": "Add the targets, and write it all on the board. Every later choice points back to this list.",
+   "dur": 4.946
+  },
+  {
+   "text": "Then estimate, but only the numbers that change a decision, like whether one database is enough.",
+   "dur": 5.701
+  },
+  {
+   "text": "Write three to five key endpoints and the main entities. How they are read and written picks the database, not the other way round.",
+   "dur": 7.439
+  },
+  {
+   "text": "Then draw the simplest design that works, and walk one request through it, end to end.",
+   "dur": 4.761
+  },
+  {
+   "text": "Only then add parts where something actually hurts: a cache for hot reads, a queue for slow work. Each with a reason.",
+   "dur": 7.047
+  },
+  {
+   "text": "Spend the most time on deep dives. Pick the two or three hardest problems, like hot keys, fan-out or consistency, and offer to go deep there.",
+   "dur": 8.792
+  },
+  {
+   "text": "For each choice, name the options, say why you picked one, and what would make you switch.",
+   "dur": 4.714
+  },
+  {
+   "text": "And close with what breaks: failure modes, how you would monitor it, and how the design would evolve.",
+   "dur": 5.331
+  },
+  {
+   "text": "What do interviewers look for at senior level? First, you drive. You propose the plan and check in, instead of waiting for prompts.",
+   "dur": 7.708
+  },
+  {
+   "text": "You state assumptions with numbers, and revisit them when pushed.",
+   "dur": 3.278
+  },
+  {
+   "text": "Every box has a reason to exist, and you can say what breaks without it.",
+   "dur": 4.013
+  },
+  {
+   "text": "And you point out one-way doors: the choices that would be expensive to undo later.",
+   "dur": 4.53
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Clarify the scope and the targets first.",
+   "dur": 2.118
+  },
+  {
+   "text": "Estimate only what changes a decision.",
+   "dur": 2.186
+  },
+  {
+   "text": "Sketch the API and the data, then the simplest design that works.",
+   "dur": 3.829
+  },
+  {
+   "text": "Go deep on the two or three hardest problems.",
+   "dur": 2.558
+  },
+  {
+   "text": "And drive the conversation, with numbers and reasons.",
+   "dur": 3.053
+  },
+  {
+   "text": "Now try the practice questions at the end of this lesson, and answer them out loud.",
+   "dur": 4.476
+  }
+ ]
+}

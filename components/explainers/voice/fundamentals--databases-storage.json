@@ -1,0 +1,98 @@
+{
+ "src": "/explainers/fundamentals/databases-storage/voice.mp3?v=e631d49fb0",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Choosing a database, explained from zero in about two minutes.",
+   "dur": 3.622
+  },
+  {
+   "text": "Don't start from a favourite product. Start from how the data is read and written.",
+   "dur": 4.503
+  },
+  {
+   "text": "Start with a relational database like Postgres. Transactions, joins and constraints make it the default until something proves otherwise.",
+   "dur": 8.624
+  },
+  {
+   "text": "Wide-column stores like Cassandra take huge volumes of writes, like time series.",
+   "dur": 4.919
+  },
+  {
+   "text": "Key-value and document stores serve lookups by key, at any scale.",
+   "dur": 3.781
+  },
+  {
+   "text": "A search engine handles full-text queries, but it's never the source of truth.",
+   "dur": 4.317
+  },
+  {
+   "text": "Columnar stores run analytics over billions of rows.",
+   "dur": 3.098
+  },
+  {
+   "text": "And object storage holds files, cheaply and durably.",
+   "dur": 3.179
+  },
+  {
+   "text": "Inside, most databases use one of two structures. A B-tree updates pages in place.",
+   "dur": 5.61
+  },
+  {
+   "text": "That makes reads fast, while random writes cost more. Postgres and MySQL work this way.",
+   "dur": 5.756
+  },
+  {
+   "text": "An LSM tree writes to memory first, flushes sorted files to disk, and merges them later.",
+   "dur": 6.022
+  },
+  {
+   "text": "That makes writes fast, while a read may have to check several files. Bloom filters help it skip most of them.",
+   "dur": 6.264
+  },
+  {
+   "text": "Both write to a log first, so a crash never loses a committed write.",
+   "dur": 3.689
+  },
+  {
+   "text": "Transactions run at an isolation level, from read committed up to serializable.",
+   "dur": 4.79
+  },
+  {
+   "text": "Weaker levels are faster, but they let some anomalies through.",
+   "dur": 3.347
+  },
+  {
+   "text": "Here's one. Two doctors are on call. Each checks that someone else is on call, and each goes off call at the same moment. Now nobody is.",
+   "dur": 8.383
+  },
+  {
+   "text": "That's called write skew. Prevent it with serializable isolation, or by locking the rows you checked.",
+   "dur": 6.059
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Pick by how data is read and written, not by brand.",
+   "dur": 3.088
+  },
+  {
+   "text": "A relational database is the default.",
+   "dur": 2.223
+  },
+  {
+   "text": "B-trees favour reads, and LSM trees favour writes.",
+   "dur": 3.428
+  },
+  {
+   "text": "And know your isolation level, and the anomalies it allows.",
+   "dur": 3.197
+  },
+  {
+   "text": "Now open the database picker in this lesson, and choose one for your own workload.",
+   "dur": 4.426
+  }
+ ]
+}

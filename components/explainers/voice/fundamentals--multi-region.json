@@ -1,0 +1,122 @@
+{
+ "src": "/explainers/fundamentals/multi-region/voice.mp3?v=8033a8a833",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Multi-region and disaster recovery, explained from zero in about three minutes.",
+   "dur": 5.08
+  },
+  {
+   "text": "Whole cloud regions do go down. What happens to your users, and your data, when one does?",
+   "dur": 5.316
+  },
+  {
+   "text": "Start with two numbers. RPO is how much recent data you can afford to lose.",
+   "dur": 4.884
+  },
+  {
+   "text": "RTO is how long you can afford to be down.",
+   "dur": 2.797
+  },
+  {
+   "text": "An RPO of zero means synchronous replication: every write waits until the other region has it, which adds latency.",
+   "dur": 7.491
+  },
+  {
+   "text": "If losing a few seconds of writes is acceptable, replicate asynchronously. It's faster, but the newest writes can be lost.",
+   "dur": 7.381
+  },
+  {
+   "text": "Recovery comes in steps. Backup and restore is cheapest, but takes hours.",
+   "dur": 4.488
+  },
+  {
+   "text": "A pilot light keeps data copied to the other region, with servers ready to start.",
+   "dur": 4.564
+  },
+  {
+   "text": "A warm standby runs a smaller copy of everything, all the time.",
+   "dur": 3.722
+  },
+  {
+   "text": "And active-active serves real traffic from both regions, recovering in seconds, at about twice the cost.",
+   "dur": 6.328
+  },
+  {
+   "text": "Each step up recovers faster, and costs more.",
+   "dur": 2.622
+  },
+  {
+   "text": "Active-active is hardest for writes. Both regions accept them.",
+   "dur": 3.775
+  },
+  {
+   "text": "If the same record is edited in both places at the same moment, they conflict.",
+   "dur": 4.42
+  },
+  {
+   "text": "Last write wins is simple, but one edit silently disappears.",
+   "dur": 3.677
+  },
+  {
+   "text": "A common fix: give each user a home region, and send all of their writes there. Conflicts can't happen, and reads can still be served anywhere.",
+   "dur": 8.521
+  },
+  {
+   "text": "Watch for three traps. Data residency laws can require that some users' data stays in their country.",
+   "dur": 6.267
+  },
+  {
+   "text": "Hidden global singletons, like one auth service or one config store, take every region down together.",
+   "dur": 6.353
+  },
+  {
+   "text": "And a failover you've never tested probably won't work. Practise it regularly.",
+   "dur": 4.562
+  },
+  {
+   "text": "Don't jump straight to active-active. Start with tested backups…",
+   "dur": 3.521
+  },
+  {
+   "text": "…move to a warm standby…",
+   "dur": 1.537
+  },
+  {
+   "text": "…and go active-active only where the business needs it.",
+   "dur": 2.848
+  },
+  {
+   "text": "Compare what an hour of downtime costs with what the next step costs. That makes the decision for you.",
+   "dur": 5.502
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "RPO is the data you may lose, and RTO is the time you may be down.",
+   "dur": 4.775
+  },
+  {
+   "text": "Climb from backups, to a pilot light, to a warm standby, to active-active.",
+   "dur": 4.346
+  },
+  {
+   "text": "For active-active writes, give each user a home region.",
+   "dur": 3.124
+  },
+  {
+   "text": "Beware residency laws and hidden global singletons.",
+   "dur": 3.097
+  },
+  {
+   "text": "And test your failover, climbing the ladder only as far as the cost justifies.",
+   "dur": 4.429
+  },
+  {
+   "text": "Now try the practice questions at the end of this lesson, starting with a payments platform that loses no data.",
+   "dur": 6.443
+  }
+ ]
+}

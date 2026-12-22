@@ -1,0 +1,126 @@
+{
+ "src": "/explainers/fundamentals/scalability-availability/voice.mp3?v=4b57e3f1ef",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Scalability and availability, explained from zero in about three minutes.",
+   "dur": 4.329
+  },
+  {
+   "text": "Handle more users, and stay up while parts of the system fail.",
+   "dur": 3.449
+  },
+  {
+   "text": "You can scale up, with a bigger machine. It's simple, but there is a ceiling, and it's one thing that can fail.",
+   "dur": 5.931
+  },
+  {
+   "text": "Or scale out: many servers behind a load balancer.",
+   "dur": 3.16
+  },
+  {
+   "text": "That works when servers are stateless. Keep state in databases and caches, so any server can handle any request, and you can add or lose servers freely.",
+   "dur": 9.565
+  },
+  {
+   "text": "Availability multiplies. If a request needs two services in a row, each up ninety nine point nine percent of the time…",
+   "dur": 7.474
+  },
+  {
+   "text": "…the request only succeeds ninety nine point eight percent of the time. Every dependency in a row costs you.",
+   "dur": 6.377
+  },
+  {
+   "text": "Put two copies side by side instead, and both must fail at once.",
+   "dur": 3.917
+  },
+  {
+   "text": "That's six nines.",
+   "dur": 1.044
+  },
+  {
+   "text": "So add redundancy, and remove dependencies from the request path.",
+   "dur": 4.006
+  },
+  {
+   "text": "Three nines is almost nine hours of downtime a year.",
+   "dur": 2.996
+  },
+  {
+   "text": "Four nines, about fifty minutes.",
+   "dur": 1.862
+  },
+  {
+   "text": "Five nines, about five minutes.",
+   "dur": 1.883
+  },
+  {
+   "text": "Each extra nine costs far more than the one before, so pick the one users actually need.",
+   "dur": 5.028
+  },
+  {
+   "text": "Talk about reliability like an owner. An SLI is what you measure, like the share of requests that succeed.",
+   "dur": 6.581
+  },
+  {
+   "text": "An SLO is the target for it, say ninety nine point nine percent.",
+   "dur": 4.163
+  },
+  {
+   "text": "The error budget is what's left over: about forty three minutes of failure a month.",
+   "dur": 4.512
+  },
+  {
+   "text": "While there's budget left, ship features and take risks.",
+   "dur": 2.957
+  },
+  {
+   "text": "Once it's spent, slow down and fix reliability first.",
+   "dur": 3.293
+  },
+  {
+   "text": "Failures come in sizes: a process, a machine, a whole zone, a region.",
+   "dur": 4.436
+  },
+  {
+   "text": "Design to survive losing a whole zone, by default.",
+   "dur": 3.067
+  },
+  {
+   "text": "Cells go further. Split users across independent copies of the stack, so one bad deploy or failure only hits a few of them.",
+   "dur": 8.04
+  },
+  {
+   "text": "And degrade gracefully. Serve slightly stale data, shed load, or go read-only, instead of going down.",
+   "dur": 6.303
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Scale out with stateless servers.",
+   "dur": 1.758
+  },
+  {
+   "text": "Dependencies in a row multiply the chance of failure.",
+   "dur": 3.16
+  },
+  {
+   "text": "Redundant copies multiply uptime.",
+   "dur": 2.114
+  },
+  {
+   "text": "An SLO and its error budget set how fast you ship.",
+   "dur": 3.279
+  },
+  {
+   "text": "And cap the blast radius with zones, cells, and graceful degradation.",
+   "dur": 4.394
+  },
+  {
+   "text": "Now open the availability math tool in this lesson, and add a redundant copy yourself.",
+   "dur": 5.105
+  }
+ ]
+}

@@ -1,0 +1,110 @@
+{
+ "src": "/explainers/fundamentals/api-design/voice.mp3?v=4d910b5425",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "API design, explained from zero in about three minutes.",
+   "dur": 3.632
+  },
+  {
+   "text": "An API is a promise. Once others build on it, changing it is expensive, so choose carefully.",
+   "dur": 5.863
+  },
+  {
+   "text": "Pick by who calls it. For public APIs, REST with JSON: it's cacheable, and every tool speaks it.",
+   "dur": 6.272
+  },
+  {
+   "text": "Between your own services, gRPC: compact, strongly typed, with streaming built in.",
+   "dur": 5.593
+  },
+  {
+   "text": "GraphQL suits many screens that each want different fields from many sources.",
+   "dur": 4.451
+  },
+  {
+   "text": "But it needs limits on query cost, or one request can ask for everything.",
+   "dur": 4.264
+  },
+  {
+   "text": "Sometimes the server must speak first. WebSockets carry messages both ways, for chat, games and live editing.",
+   "dur": 7.131
+  },
+  {
+   "text": "Server-sent events only flow from server to client, which is exactly what streaming AI answers need.",
+   "dur": 6.096
+  },
+  {
+   "text": "And long polling is the fallback when nothing else gets through a network.",
+   "dur": 3.779
+  },
+  {
+   "text": "Lists need pages. Offset paging says: skip ten thousand, give me twenty.",
+   "dur": 4.723
+  },
+  {
+   "text": "The database still reads and skips those rows, and when new posts arrive, pages shift, so users see duplicates or miss items.",
+   "dur": 8.168
+  },
+  {
+   "text": "Cursor paging says: give me twenty after this item.",
+   "dur": 3.068
+  },
+  {
+   "text": "It starts right where the last page ended, so it's fast at any depth and stable while the list changes.",
+   "dur": 5.431
+  },
+  {
+   "text": "Use cursors for anything large or changing, like a feed.",
+   "dur": 3.433
+  },
+  {
+   "text": "Evolve the API by adding, never by breaking. New fields are safe.",
+   "dur": 4.247
+  },
+  {
+   "text": "Renaming or removing breaks clients.",
+   "dur": 2.148
+  },
+  {
+   "text": "So deprecate first, watch usage, and remove only once nobody calls it.",
+   "dur": 4.82
+  },
+  {
+   "text": "Let clients retry safely: an idempotency key means a retried request never creates a second order.",
+   "dur": 6.774
+  },
+  {
+   "text": "And an ETag with If-Match stops one client from silently overwriting another's change.",
+   "dur": 5.065
+  },
+  {
+   "text": "Finally, use one error format everywhere, return a request id for support, and tell clients their rate limits.",
+   "dur": 6.815
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "REST for public APIs, gRPC between services, and GraphQL for many screens.",
+   "dur": 5.868
+  },
+  {
+   "text": "SSE to stream from the server, and WebSockets for both directions.",
+   "dur": 4.388
+  },
+  {
+   "text": "Cursor pagination for big, changing lists.",
+   "dur": 2.681
+  },
+  {
+   "text": "And evolve by adding, with idempotency keys and ETags for safe writes.",
+   "dur": 4.51
+  },
+  {
+   "text": "Now open the REST versus GraphQL versus gRPC comparison in this lesson, and compare them yourself.",
+   "dur": 7.025
+  }
+ ]
+}

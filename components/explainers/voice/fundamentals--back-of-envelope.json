@@ -1,0 +1,118 @@
+{
+ "src": "/explainers/fundamentals/back-of-envelope/voice.mp3?v=ed7373b7f3",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Back-of-the-envelope estimation, explained from zero in about three minutes.",
+   "dur": 4.495
+  },
+  {
+   "text": "You don't need exact numbers. You need the right order of magnitude, fast.",
+   "dur": 4.01
+  },
+  {
+   "text": "A few numbers do most of the work. A day has about a hundred thousand seconds.",
+   "dur": 4.588
+  },
+  {
+   "text": "So a million requests a day is only about twelve a second, and a billion a day is about twelve thousand.",
+   "dur": 5.996
+  },
+  {
+   "text": "Peaks run two to three times the average, and much more during flash events.",
+   "dur": 4.182
+  },
+  {
+   "text": "And know rough capacities. One server handles tens of thousands of simple requests a second. One Postgres primary, around five to twenty thousand writes.",
+   "dur": 9.621
+  },
+  {
+   "text": "Start from daily active users. Say a hundred million, each doing ten actions a day.",
+   "dur": 5.037
+  },
+  {
+   "text": "That's a billion requests a day, which is about twelve thousand a second.",
+   "dur": 3.668
+  },
+  {
+   "text": "Peaks run two to three times higher, so plan for about thirty thousand.",
+   "dur": 4.006
+  },
+  {
+   "text": "Now the number decides something. Thirty thousand reads a second is a few servers and a cache.",
+   "dur": 5.521
+  },
+  {
+   "text": "Thirty thousand writes a second is too many for one database, so you shard.",
+   "dur": 4.107
+  },
+  {
+   "text": "Storage is objects per day, times size, times how long you keep them, times the number of copies.",
+   "dur": 5.985
+  },
+  {
+   "text": "Ten million photos a day at two megabytes each, kept for five years, with three copies…",
+   "dur": 5.162
+  },
+  {
+   "text": "…is about a hundred petabytes.",
+   "dur": 1.549
+  },
+  {
+   "text": "That tells you photos belong in object storage, not in a database.",
+   "dur": 3.984
+  },
+  {
+   "text": "And for a cache, around twenty percent of each day's reads usually covers most of the traffic.",
+   "dur": 5.416
+  },
+  {
+   "text": "Know the rough cost of each step. Reading memory takes about a hundred nanoseconds.",
+   "dur": 4.839
+  },
+  {
+   "text": "A random read from an SSD, about a hundred microseconds.",
+   "dur": 3.846
+  },
+  {
+   "text": "A round trip inside one data center, about half a millisecond.",
+   "dur": 3.731
+  },
+  {
+   "text": "And a round trip across continents, about a hundred milliseconds.",
+   "dur": 3.546
+  },
+  {
+   "text": "So never chain cross-region calls inside one request.",
+   "dur": 3.364
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "A day is about a hundred thousand seconds.",
+   "dur": 2.272
+  },
+  {
+   "text": "A million a day is about twelve a second, and peaks are two to three times higher.",
+   "dur": 4.331
+  },
+  {
+   "text": "Storage is count, times size, times time, times copies.",
+   "dur": 3.716
+  },
+  {
+   "text": "A trip across continents costs about a hundred milliseconds.",
+   "dur": 3.413
+  },
+  {
+   "text": "And round hard. The order of magnitude is what decides the design.",
+   "dur": 4.053
+  },
+  {
+   "text": "Now open the capacity calculator in this lesson, and try your own numbers.",
+   "dur": 4.309
+  }
+ ]
+}

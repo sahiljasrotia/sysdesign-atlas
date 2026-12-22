@@ -1,0 +1,118 @@
+{
+ "src": "/explainers/fundamentals/observability/voice.mp3?v=1845a18859",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Observability, explained from zero in about three minutes.",
+   "dur": 3.456
+  },
+  {
+   "text": "When something breaks at three in the morning, can you tell what, where and why, fast?",
+   "dur": 4.1
+  },
+  {
+   "text": "Three kinds of signal. Metrics are cheap numbers over time. They tell you that something is wrong. Keep their labels few, or costs explode.",
+   "dur": 8.565
+  },
+  {
+   "text": "Logs are structured events. They tell you exactly what happened to one request. At high volume, sample them.",
+   "dur": 6.493
+  },
+  {
+   "text": "Traces follow one request through every service, and show where the time went.",
+   "dur": 4.256
+  },
+  {
+   "text": "For every service, watch four signals. Latency: how slow it is.",
+   "dur": 4.114
+  },
+  {
+   "text": "Traffic: how much demand there is.",
+   "dur": 1.814
+  },
+  {
+   "text": "Errors: how many requests fail.",
+   "dur": 1.699
+  },
+  {
+   "text": "And saturation: how close it is to full.",
+   "dur": 2.519
+  },
+  {
+   "text": "Look at the slowest one percent of requests, not the average. Averages hide the unlucky users.",
+   "dur": 5.575
+  },
+  {
+   "text": "Don't page someone because CPU is high. That may hurt nobody.",
+   "dur": 3.796
+  },
+  {
+   "text": "Alert when the error budget is burning too fast. That means users are hurting right now.",
+   "dur": 5.002
+  },
+  {
+   "text": "Check both a short and a long window, so brief blips don't wake anyone.",
+   "dur": 3.948
+  },
+  {
+   "text": "And link every alert to a runbook: what to check, and what to do.",
+   "dur": 3.565
+  },
+  {
+   "text": "Here's how they work together. After a deploy, the slowest requests take twice as long, but the average looks fine.",
+   "dur": 6.965
+  },
+  {
+   "text": "Dashboards show only one endpoint is slow.",
+   "dur": 2.227
+  },
+  {
+   "text": "Its slowest traces show four hundred extra milliseconds in one database call.",
+   "dur": 5.132
+  },
+  {
+   "text": "The logs for those requests show a new query that has no index.",
+   "dur": 3.701
+  },
+  {
+   "text": "Roll back first, then fix it. Recovering users comes before finding the root cause.",
+   "dur": 5.069
+  },
+  {
+   "text": "Prevention matters too. Send one percent of traffic to a new version first, and roll back automatically if it looks worse.",
+   "dur": 7.131
+  },
+  {
+   "text": "Feature flags let you switch a feature off without a deploy.",
+   "dur": 3.221
+  },
+  {
+   "text": "And after an incident, write a blameless postmortem. Fix the system, not the person.",
+   "dur": 5.079
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Metrics tell you something is wrong, logs tell you what, and traces tell you where.",
+   "dur": 4.535
+  },
+  {
+   "text": "Watch latency, traffic, errors and saturation.",
+   "dur": 3.069
+  },
+  {
+   "text": "Alert on how fast the error budget burns, not on CPU.",
+   "dur": 3.599
+  },
+  {
+   "text": "And ship with canaries, flags, runbooks, and blameless postmortems.",
+   "dur": 3.913
+  },
+  {
+   "text": "Now try the practice question at the end of this lesson, and debug a slow deploy yourself.",
+   "dur": 5.342
+  }
+ ]
+}

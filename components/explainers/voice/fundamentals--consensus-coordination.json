@@ -1,0 +1,118 @@
+{
+ "src": "/explainers/fundamentals/consensus-coordination/voice.mp3?v=f89b08c5fc",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Consensus and leader election, explained from zero in about three minutes.",
+   "dur": 4.481
+  },
+  {
+   "text": "Several machines must agree on one leader and one history, even while some of them crash.",
+   "dur": 4.841
+  },
+  {
+   "text": "Raft is the algorithm most systems use. Every node starts as a follower, waiting to hear from a leader.",
+   "dur": 6.119
+  },
+  {
+   "text": "If a node hears nothing for a random timeout, it becomes a candidate, starts a new term, and asks the others for votes.",
+   "dur": 7.245
+  },
+  {
+   "text": "Once a majority votes for it…",
+   "dur": 1.613
+  },
+  {
+   "text": "…it becomes the leader for that term. The random timeouts make it unlikely that two nodes ask at once.",
+   "dur": 5.959
+  },
+  {
+   "text": "Five nodes can lose two and still form a majority of three. In general, two f plus one nodes survive f failures.",
+   "dur": 7.399
+  },
+  {
+   "text": "Every change goes to the leader, which appends it to its log.",
+   "dur": 3.23
+  },
+  {
+   "text": "The leader sends each entry to the followers.",
+   "dur": 2.353
+  },
+  {
+   "text": "Once a majority has it, the entry is committed, and can never be lost, even if the leader dies a moment later.",
+   "dur": 6.455
+  },
+  {
+   "text": "A new leader can only be elected if its log is up to date, so committed entries always survive.",
+   "dur": 5.881
+  },
+  {
+   "text": "Locks and leadership come with a lease: they expire unless renewed. Each grant also gets a number that only goes up, a fencing token.",
+   "dur": 8.177
+  },
+  {
+   "text": "Node A holds token thirty three, then freezes in a long pause. Its lease runs out.",
+   "dur": 5.114
+  },
+  {
+   "text": "Node B gets the lock with token thirty four, and writes.",
+   "dur": 3.159
+  },
+  {
+   "text": "Then A wakes up, still believing it holds the lock, and tries to write.",
+   "dur": 3.682
+  },
+  {
+   "text": "Storage rejects it, because it has already seen a higher token. The paused node can't corrupt anything.",
+   "dur": 6.217
+  },
+  {
+   "text": "One more trap: time. Every server's clock drifts a little.",
+   "dur": 3.402
+  },
+  {
+   "text": "So you can't order events across servers by their timestamps. A later event can carry an earlier time.",
+   "dur": 6.04
+  },
+  {
+   "text": "A Lamport clock is just a counter passed along with every message. It gives an order that respects cause and effect.",
+   "dur": 6.942
+  },
+  {
+   "text": "Vector clocks go further, and can tell when two edits happened concurrently.",
+   "dur": 4.146
+  },
+  {
+   "text": "And systems like Spanner use real time with a known error bound, waiting out the uncertainty.",
+   "dur": 5.14
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "A majority decides. Two f plus one nodes survive f failures.",
+   "dur": 4.177
+  },
+  {
+   "text": "Raft elects a leader with random timeouts, terms, and votes.",
+   "dur": 3.5
+  },
+  {
+   "text": "An entry is committed once a majority has it.",
+   "dur": 2.688
+  },
+  {
+   "text": "Leases and fencing tokens stop a paused old leader.",
+   "dur": 3.112
+  },
+  {
+   "text": "And never order events by wall clocks.",
+   "dur": 2.172
+  },
+  {
+   "text": "Now open the Raft election in this lesson, and kill the leader yourself.",
+   "dur": 4.024
+  }
+ ]
+}

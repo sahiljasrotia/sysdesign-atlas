@@ -1,0 +1,114 @@
+{
+ "src": "/explainers/fundamentals/distributed-transactions/voice.mp3?v=265ddecda6",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Distributed transactions, explained from zero in about three minutes.",
+   "dur": 4.131
+  },
+  {
+   "text": "One order touches stock, payments and shipping, each with its own database. How do you keep them in agreement?",
+   "dur": 6.366
+  },
+  {
+   "text": "The textbook answer is two-phase commit. A coordinator asks every participant: can you commit? Each one locks its rows and says yes.",
+   "dur": 8.591
+  },
+  {
+   "text": "Then the coordinator tells them all to commit.",
+   "dur": 2.312
+  },
+  {
+   "text": "But if the coordinator crashes between the two phases…",
+   "dur": 2.757
+  },
+  {
+   "text": "…every participant is stuck holding locks, unable to decide on its own.",
+   "dur": 4.278
+  },
+  {
+   "text": "So it works inside one database system, but across services it's rarely used.",
+   "dur": 4.76
+  },
+  {
+   "text": "The common answer is a saga. Each step commits in its own service right away.",
+   "dur": 4.672
+  },
+  {
+   "text": "If a later step fails…",
+   "dur": 1.298
+  },
+  {
+   "text": "…the earlier steps are undone, in reverse order, by compensations: refund the card, release the stock.",
+   "dur": 6.231
+  },
+  {
+   "text": "Nothing is locked across services. Instead, every step that changes something has a matching undo.",
+   "dur": 6.141
+  },
+  {
+   "text": "A compensation can fail too, so it is retried until it succeeds, and must be safe to repeat.",
+   "dur": 5.678
+  },
+  {
+   "text": "How does a service save its change and announce it, without one happening and not the other? Write the event into an outbox table, in the same transaction.",
+   "dur": 8.941
+  },
+  {
+   "text": "A relay reads the outbox and publishes each event to Kafka.",
+   "dur": 3.695
+  },
+  {
+   "text": "The row and the event commit together, so they can never disagree.",
+   "dur": 3.563
+  },
+  {
+   "text": "The relay may publish an event twice, so consumers must handle duplicates.",
+   "dur": 4.359
+  },
+  {
+   "text": "Retries are everywhere, so every write must be safe to repeat. The client sends an idempotency key with the request.",
+   "dur": 7.153
+  },
+  {
+   "text": "The first time, the server does the work and stores the result under that key.",
+   "dur": 4.069
+  },
+  {
+   "text": "A retry with the same key gets the stored result back, and the card isn't charged twice.",
+   "dur": 5.281
+  },
+  {
+   "text": "Or let the database do it. A unique constraint turns the duplicate insert into a no-op.",
+   "dur": 5.449
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "There's no shared transaction across services.",
+   "dur": 2.566
+  },
+  {
+   "text": "Two-phase commit blocks if the coordinator dies.",
+   "dur": 2.704
+  },
+  {
+   "text": "Sagas use local commits, with compensations to undo.",
+   "dur": 3.528
+  },
+  {
+   "text": "An outbox commits the row and its event together.",
+   "dur": 2.712
+  },
+  {
+   "text": "And idempotency keys make every retry safe.",
+   "dur": 2.892
+  },
+  {
+   "text": "Now open the saga runner in this lesson, and make a step fail yourself.",
+   "dur": 4.025
+  }
+ ]
+}

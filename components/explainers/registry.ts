@@ -110,4 +110,54 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     load: () => import("./scripts/long-running-tasks"),
     voice: () => import("./voice/patterns--long-running-tasks.json"),
   },
+  "fundamentals/interview-framework": {
+    minutes: 3,
+    load: () => import("./scripts/interview-framework"),
+    voice: () => import("./voice/fundamentals--interview-framework.json"),
+  },
+  "fundamentals/back-of-envelope": {
+    minutes: 3,
+    load: () => import("./scripts/back-of-envelope"),
+    voice: () => import("./voice/fundamentals--back-of-envelope.json"),
+  },
+  "fundamentals/scalability-availability": {
+    minutes: 3,
+    load: () => import("./scripts/scalability-availability"),
+    voice: () => import("./voice/fundamentals--scalability-availability.json"),
+  },
+  "fundamentals/databases-storage": {
+    minutes: 2,
+    load: () => import("./scripts/databases-storage"),
+    voice: () => import("./voice/fundamentals--databases-storage.json"),
+  },
+  "fundamentals/distributed-transactions": {
+    minutes: 3,
+    load: () => import("./scripts/distributed-transactions"),
+    voice: () => import("./voice/fundamentals--distributed-transactions.json"),
+  },
+  "fundamentals/consensus-coordination": {
+    minutes: 3,
+    load: () => import("./scripts/consensus-coordination"),
+    voice: () => import("./voice/fundamentals--consensus-coordination.json"),
+  },
+  "fundamentals/api-design": {
+    minutes: 3,
+    load: () => import("./scripts/api-design"),
+    voice: () => import("./voice/fundamentals--api-design.json"),
+  },
+  "fundamentals/observability": {
+    minutes: 3,
+    load: () => import("./scripts/observability"),
+    voice: () => import("./voice/fundamentals--observability.json"),
+  },
+  "fundamentals/security-multitenancy": {
+    minutes: 3,
+    load: () => import("./scripts/security-multitenancy"),
+    voice: () => import("./voice/fundamentals--security-multitenancy.json"),
+  },
+  "fundamentals/multi-region": {
+    minutes: 3,
+    load: () => import("./scripts/multi-region"),
+    voice: () => import("./voice/fundamentals--multi-region.json"),
+  },
 };
