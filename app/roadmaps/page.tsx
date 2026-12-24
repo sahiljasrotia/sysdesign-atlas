@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { roadmaps } from "@/data/roadmaps";
 import { ProgressBar } from "@/components/Progress";
+import { pageMeta } from "@/data/site";
 
-export const metadata = { title: "Roadmaps · SysDesign Atlas" };
+export const metadata = pageMeta(
+  "Roadmaps · SysDesign Atlas",
+  "Structured plans for system design interview prep and long-term growth into Staff, Principal and AI engineering roles.",
+  "/roadmaps",
+);
 
 export default function Roadmaps() {
   return (

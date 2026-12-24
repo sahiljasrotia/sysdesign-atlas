@@ -9,15 +9,13 @@ import { ProgressProvider } from "@/components/Progress";
 import { NavBar } from "@/components/NavBar";
 import { tracks } from "@/data/tracks";
 import { Analytics } from "@vercel/analytics/next";
-import { SITE_URL } from "@/data/site";
+import { SITE_DESC, SITE_URL } from "@/data/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-head", display: "swap", weight: ["500", "600", "700"] });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
 
 const SITE_TITLE = "SysDesign Atlas · HLD, LLD & AI System Design for Senior Engineers";
-const SITE_DESC =
-  "Interactive lessons, technology playgrounds and roadmaps for 9+ year engineers: distributed systems, HLD, LLD, AI/LLM system design.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
