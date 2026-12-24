@@ -1,0 +1,114 @@
+{
+ "src": "/explainers/fundamentals/retries-backpressure/voice.mp3?v=2a5cacddac",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Retries, timeouts and backpressure, explained from zero in about two minutes.",
+   "dur": 4.632
+  },
+  {
+   "text": "Retries feel safe. Done carelessly, they turn a five-second blip into an hour-long outage.",
+   "dur": 5.456
+  },
+  {
+   "text": "Picture a healthy service running at seventy percent of its capacity.",
+   "dur": 3.827
+  },
+  {
+   "text": "It has a five-second hiccup, and some requests time out.",
+   "dur": 3.006
+  },
+  {
+   "text": "Every client retries, three times. Now the service gets several times its normal traffic.",
+   "dur": 5.695
+  },
+  {
+   "text": "The hiccup is long gone, but the service can't recover, because it's drowning in retries.",
+   "dur": 5.163
+  },
+  {
+   "text": "That's called a metastable failure. The cause has gone, and the overload keeps itself going.",
+   "dur": 5.257
+  },
+  {
+   "text": "First, wait longer between attempts: double the delay each time, up to a cap.",
+   "dur": 4.689
+  },
+  {
+   "text": "But if every client waits exactly the same time, they all retry at the same instant, in waves.",
+   "dur": 5.941
+  },
+  {
+   "text": "Add randomness, called jitter, and the retries spread out evenly.",
+   "dur": 3.642
+  },
+  {
+   "text": "Then add a retry budget. Retries may add at most ten percent extra traffic, then they stop.",
+   "dur": 5.686
+  },
+  {
+   "text": "And only retry calls that are safe to repeat, for errors that might go away.",
+   "dur": 4.49
+  },
+  {
+   "text": "Retries also multiply across layers.",
+   "dur": 2.461
+  },
+  {
+   "text": "Three retries at each of three layers turns one failing database call into sixty-four.",
+   "dur": 5.247
+  },
+  {
+   "text": "So retry at one layer only, usually the outermost, and let the others fail fast.",
+   "dur": 5.091
+  },
+  {
+   "text": "And pass a deadline down the chain, so inner services stop working on requests the caller already gave up on.",
+   "dur": 6.216
+  },
+  {
+   "text": "Under overload, an unbounded queue just grows. Requests wait so long that they all time out, and useful work drops to zero.",
+   "dur": 8.017
+  },
+  {
+   "text": "A bounded queue rejects the excess immediately, with a clear error that tells clients to back off.",
+   "dur": 5.49
+  },
+  {
+   "text": "The service keeps doing useful work at full capacity instead of none.",
+   "dur": 4.003
+  },
+  {
+   "text": "And a circuit breaker stops calling a dependency that's clearly down, then tests it now and then, so it can recover.",
+   "dur": 6.681
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Careless retries can cause metastable failure.",
+   "dur": 2.78
+  },
+  {
+   "text": "Use exponential backoff with jitter.",
+   "dur": 1.989
+  },
+  {
+   "text": "Set a retry budget, and retry only safe calls.",
+   "dur": 3.08
+  },
+  {
+   "text": "Retry at one layer, and pass deadlines down.",
+   "dur": 2.667
+  },
+  {
+   "text": "Bound your queues, shed load, and use circuit breakers.",
+   "dur": 2.948
+  },
+  {
+   "text": "Now open the retries playground in this lesson, and start a retry storm.",
+   "dur": 4.225
+  }
+ ]
+}

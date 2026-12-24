@@ -1,0 +1,110 @@
+{
+ "src": "/explainers/fundamentals/backups-recovery/voice.mp3?v=4771889e7b",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Backups and recovery, explained from zero in about two minutes.",
+   "dur": 3.709
+  },
+  {
+   "text": "Sooner or later, someone runs the wrong command on production.",
+   "dur": 3.537
+  },
+  {
+   "text": "Someone drops the orders table on production.",
+   "dur": 2.422
+  },
+  {
+   "text": "Your replicas faithfully copy that drop within a second. They can't help.",
+   "dur": 4.146
+  },
+  {
+   "text": "Replicas protect you when machines die. Backups protect you from mistakes, bugs and attackers.",
+   "dur": 5.69
+  },
+  {
+   "text": "Two numbers frame every plan. The recovery point objective: how much data you can afford to lose.",
+   "dur": 6.056
+  },
+  {
+   "text": "And the recovery time objective: how long you can afford to be down.",
+   "dur": 3.943
+  },
+  {
+   "text": "A nightly backup alone means losing up to a whole day of orders.",
+   "dur": 3.838
+  },
+  {
+   "text": "Instead, take a snapshot every day, and continuously archive the database's write-ahead log.",
+   "dur": 5.745
+  },
+  {
+   "text": "To recover, restore the snapshot and replay the log right up to the second before the mistake.",
+   "dur": 5.428
+  },
+  {
+   "text": "A replica kept an hour behind on purpose gives an even faster undo for recent accidents.",
+   "dur": 5.547
+  },
+  {
+   "text": "Some damage is quiet. A bug corrupts data for nine days, but you only keep seven days of backups.",
+   "dur": 6.359
+  },
+  {
+   "text": "Keep backups longer than it could take you to notice a problem, often a month or more.",
+   "dur": 4.422
+  },
+  {
+   "text": "Ransomware and stolen credentials go after backups too, if they live in the same account.",
+   "dur": 5.12
+  },
+  {
+   "text": "So copy backups to a separate account, locked so they can't be changed or deleted for a while.",
+   "dur": 5.427
+  },
+  {
+   "text": "A backup you've never restored is only a hope. Many teams discover it's broken on the worst day.",
+   "dur": 5.678
+  },
+  {
+   "text": "Run restore drills regularly, and time them.",
+   "dur": 2.532
+  },
+  {
+   "text": "If restoring two terabytes takes six hours, and your target is one, you need a different plan before the incident.",
+   "dur": 6.256
+  },
+  {
+   "text": "And when it does happen, stop the damage first, keep people informed, and write a blameless review afterwards.",
+   "dur": 6.019
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Replicas are not backups.",
+   "dur": 1.568
+  },
+  {
+   "text": "Know how much data and time you can lose.",
+   "dur": 2.267
+  },
+  {
+   "text": "Use snapshots plus the log, for point-in-time recovery.",
+   "dur": 3.357
+  },
+  {
+   "text": "Keep backups longer than detection takes, in a separate account.",
+   "dur": 3.481
+  },
+  {
+   "text": "And drill your restores, and time them.",
+   "dur": 1.978
+  },
+  {
+   "text": "Now open the backups playground in this lesson, and recover a dropped table.",
+   "dur": 4.328
+  }
+ ]
+}

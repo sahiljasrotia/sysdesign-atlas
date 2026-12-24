@@ -1,0 +1,110 @@
+{
+ "src": "/explainers/hld/image-cdn/voice.mp3?v=851cc3fc01",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "An image CDN and avatar service, explained from zero in about two minutes.",
+   "dur": 5.142
+  },
+  {
+   "text": "Every page shows dozens of images, so each one has to arrive fast and small.",
+   "dur": 4.868
+  },
+  {
+   "text": "Images are served from edge locations close to users.",
+   "dur": 3.209
+  },
+  {
+   "text": "When an edge misses, it asks an origin shield, a single regional cache, instead of the origin itself.",
+   "dur": 6.343
+  },
+  {
+   "text": "Only a shield miss reaches the transformer, which resizes and encodes the original.",
+   "dur": 5.097
+  },
+  {
+   "text": "Without the shield, a new image missed at two hundred edges is resized two hundred times.",
+   "dur": 5.231
+  },
+  {
+   "text": "With it, that's resized once, and everyone shares the result.",
+   "dur": 3.49
+  },
+  {
+   "text": "If any width is allowed, every slightly different width is a separate cache miss and a fresh resize.",
+   "dur": 5.545
+  },
+  {
+   "text": "So allow a short list of sizes.",
+   "dur": 1.842
+  },
+  {
+   "text": "Round each request up to the nearest one. Caches stay hot, and attackers can't flood the transformer with odd sizes.",
+   "dur": 7.262
+  },
+  {
+   "text": "Modern formats like WebP and AVIF are chosen per browser, so the format has to be part of the cache key.",
+   "dur": 6.794
+  },
+  {
+   "text": "Avatars are cached for a long time, which is great, until someone changes theirs.",
+   "dur": 4.97
+  },
+  {
+   "text": "Then people keep seeing the old picture for days, and purging every edge is slow.",
+   "dur": 4.557
+  },
+  {
+   "text": "Instead, put a version in the URL, and bump it whenever the avatar changes.",
+   "dur": 4.697
+  },
+  {
+   "text": "The new URL has never been cached, so it shows up instantly everywhere. Cache forever, change the URL.",
+   "dur": 6.822
+  },
+  {
+   "text": "A tiny file can claim to be twenty gigapixels and crash the resizer. That's a decompression bomb.",
+   "dur": 5.927
+  },
+  {
+   "text": "Check dimensions before decoding, and cap pixels, memory and time for every resize.",
+   "dur": 5.483
+  },
+  {
+   "text": "Old, rarely viewed images get evicted from caches, so they keep being resized again.",
+   "dur": 5.204
+  },
+  {
+   "text": "Store the popular derived sizes, and only resize the rare ones on demand.",
+   "dur": 4.592
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Serve from the edge, then a shield, then the transformer and originals.",
+   "dur": 3.881
+  },
+  {
+   "text": "Allow a fixed list of sizes.",
+   "dur": 1.678
+  },
+  {
+   "text": "Put the format in the cache key.",
+   "dur": 1.47
+  },
+  {
+   "text": "Use versioned URLs, and cache forever.",
+   "dur": 2.409
+  },
+  {
+   "text": "And cap pixels, memory and time for every resize.",
+   "dur": 3.221
+  },
+  {
+   "text": "Now open the image CDN playground in this lesson, and try changing an avatar.",
+   "dur": 5.198
+  }
+ ]
+}

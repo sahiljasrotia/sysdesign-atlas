@@ -1,0 +1,114 @@
+{
+ "src": "/explainers/fundamentals/geofencing/voice.mp3?v=10dc8ac92f",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Geofencing, explained from zero in about two minutes.",
+   "dur": 3.337
+  },
+  {
+   "text": "Turn a flood of GPS locations into reliable events, like the courier has arrived.",
+   "dur": 5.344
+  },
+  {
+   "text": "Checking every fix against every fence means hundreds of millions of checks a second.",
+   "dur": 4.839
+  },
+  {
+   "text": "Instead, map each fix to a map cell.",
+   "dur": 2.068
+  },
+  {
+   "text": "An index lists the few fences that overlap that cell.",
+   "dur": 3.03
+  },
+  {
+   "text": "Only those candidates get an exact inside or outside test.",
+   "dur": 3.871
+  },
+  {
+   "text": "Cover big fences with a few large cells, and small fences with fine ones.",
+   "dur": 4.353
+  },
+  {
+   "text": "Keep each device's state per fence, and emit an event only when it changes.",
+   "dur": 4.533
+  },
+  {
+   "text": "GPS fixes wander by tens of meters. A courier parked at the edge of a zone flips in and out.",
+   "dur": 6.518
+  },
+  {
+   "text": "And the customer gets six arrival notifications in a minute.",
+   "dur": 3.286
+  },
+  {
+   "text": "So require two fixes inside before calling it an entry.",
+   "dur": 3.463
+  },
+  {
+   "text": "And only call it an exit when the courier is clearly outside, by a margin.",
+   "dur": 4.27
+  },
+  {
+   "text": "The trade-off is that real events arrive a little later.",
+   "dur": 2.989
+  },
+  {
+   "text": "Mobile networks deliver fixes late and out of order. Applied as they arrive, a car seems to jump backwards.",
+   "dur": 6.931
+  },
+  {
+   "text": "Number each device's fixes, and ignore any fix older than the last one applied.",
+   "dur": 4.827
+  },
+  {
+   "text": "And to save battery, apps report less often. A car can drive straight through a small zone between fixes.",
+   "dur": 6.415
+  },
+  {
+   "text": "So also test the straight line between consecutive fixes against the candidate fences.",
+   "dur": 5.201
+  },
+  {
+   "text": "Splitting work by map area sounds natural, but busy places like airports overload one worker.",
+   "dur": 5.823
+  },
+  {
+   "text": "Split by device id instead, and give every worker a copy of the fence index.",
+   "dur": 4.83
+  },
+  {
+   "text": "Each device's state then lives in one place, and the index is small enough to copy everywhere.",
+   "dur": 5.592
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Use a cell index for candidates, then an exact test.",
+   "dur": 3.066
+  },
+  {
+   "text": "Keep per-device state, and emit events on transitions.",
+   "dur": 3.006
+  },
+  {
+   "text": "Use dwell and hysteresis against jitter.",
+   "dur": 2.368
+  },
+  {
+   "text": "Drop stale fixes with sequence numbers, and check the path between fixes.",
+   "dur": 4.211
+  },
+  {
+   "text": "And partition the work by device.",
+   "dur": 1.908
+  },
+  {
+   "text": "Now open the geofencing playground in this lesson, and park a courier right at the edge.",
+   "dur": 5.141
+  }
+ ]
+}

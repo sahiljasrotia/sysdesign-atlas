@@ -1,0 +1,118 @@
+{
+ "src": "/explainers/hld/photo-sharing/voice.mp3?v=e3ee228951",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "A photo-sharing app, explained from zero in about three minutes.",
+   "dur": 3.662
+  },
+  {
+   "text": "Millions of uploads a day, each one shown in five sizes, to people all over the world.",
+   "dur": 5.292
+  },
+  {
+   "text": "The app uploads the original photo straight to the object store, using a presigned URL.",
+   "dur": 5.35
+  },
+  {
+   "text": "Then it drops a job on a queue.",
+   "dur": 1.574
+  },
+  {
+   "text": "Workers pick jobs up and make every size and format the app needs.",
+   "dur": 4.129
+  },
+  {
+   "text": "Doing that work inside the upload request falls over on the first big spike, like New Year's Eve.",
+   "dur": 5.712
+  },
+  {
+   "text": "With a queue in between, the spike just waits a little, and the workers scale out.",
+   "dur": 4.193
+  },
+  {
+   "text": "If the post becomes visible before its thumbnails exist, followers see broken images.",
+   "dur": 4.905
+  },
+  {
+   "text": "So a post has a status. It moves from processing to ready, and only then is it fanned out to feeds.",
+   "dur": 5.914
+  },
+  {
+   "text": "Mobile apps retry on bad networks, and a naive server creates the same post twice.",
+   "dur": 5.243
+  },
+  {
+   "text": "Give each post an idempotency key from the app. The retry finds the existing post and does nothing.",
+   "dur": 6.066
+  },
+  {
+   "text": "Photos carry hidden EXIF metadata, often including the exact place they were taken.",
+   "dur": 5.162
+  },
+  {
+   "text": "Strip it in the pipeline, and never serve the original file to anyone else.",
+   "dur": 4.173
+  },
+  {
+   "text": "Automated moderation also runs in the pipeline, before a post goes public, not after people report it.",
+   "dur": 6.603
+  },
+  {
+   "text": "A celebrity post can get fifty thousand likes a second. One counter row can't take that many updates.",
+   "dur": 6.144
+  },
+  {
+   "text": "Split the counter into many shards. Each like adds to a random shard, and reads add the shards up.",
+   "dur": 6.013
+  },
+  {
+   "text": "And round the number on screen. One point two million is exactly what people need.",
+   "dur": 4.92
+  },
+  {
+   "text": "Most photos are viewed in their first few days, then hardly ever.",
+   "dur": 3.58
+  },
+  {
+   "text": "Move originals to colder, cheaper storage after a month. That's most of the bill.",
+   "dur": 4.752
+  },
+  {
+   "text": "Deletes are harder than they look. A deleted post can keep being served from CDN caches.",
+   "dur": 5.776
+  },
+  {
+   "text": "A real delete removes every size, purges the CDN, and removes the post from feeds.",
+   "dur": 5.943
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Upload directly, then process with a queue and workers.",
+   "dur": 3.171
+  },
+  {
+   "text": "Publish only when every size is ready.",
+   "dur": 2.168
+  },
+  {
+   "text": "Use idempotency keys so retries don't duplicate posts.",
+   "dur": 3.689
+  },
+  {
+   "text": "Strip location data, and moderate before going public.",
+   "dur": 3.274
+  },
+  {
+   "text": "Shard hot counters, move old photos to cold storage, and delete for real.",
+   "dur": 4.824
+  },
+  {
+   "text": "Now open the photo-sharing playground in this lesson, and try resizing inside the request on New Year's Eve.",
+   "dur": 6.318
+  }
+ ]
+}

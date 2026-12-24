@@ -1,0 +1,114 @@
+{
+ "src": "/explainers/fundamentals/gossip-dht/voice.mp3?v=ce8375a6d5",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Gossip protocols and distributed hash tables, explained from zero in about two minutes.",
+   "dur": 5.459
+  },
+  {
+   "text": "How does a cluster of thousands of nodes know who's alive, and who owns which key, with no one in charge?",
+   "dur": 5.947
+  },
+  {
+   "text": "Node zero learns something new, like a config change.",
+   "dur": 3.117
+  },
+  {
+   "text": "Every second, each node swaps what it knows with a couple of random peers.",
+   "dur": 4.29
+  },
+  {
+   "text": "The news spreads like a rumor: a few nodes, then many, then everyone.",
+   "dur": 3.873
+  },
+  {
+   "text": "Because it multiplies each round, even a thousand nodes hear it in about ten rounds.",
+   "dur": 4.846
+  },
+  {
+   "text": "Each node does the same small amount of work, and lost messages only slow things down a little.",
+   "dur": 5.542
+  },
+  {
+   "text": "Each node bumps its own heartbeat counter every round, and gossip carries those counters around.",
+   "dur": 5.43
+  },
+  {
+   "text": "If node seven's counter stops moving for a while, something's wrong.",
+   "dur": 3.591
+  },
+  {
+   "text": "Before blaming it, ask a few other nodes to try reaching it. Maybe it's only your own link.",
+   "dur": 5.147
+  },
+  {
+   "text": "If nobody can, mark it suspect, and only later, dead. A newer heartbeat cancels the suspicion.",
+   "dur": 5.952
+  },
+  {
+   "text": "Skip those steps on a lossy network, and healthy nodes keep getting declared dead.",
+   "dur": 4.436
+  },
+  {
+   "text": "When the network splits, each half decides the other half is dead. Both views are consistent from the inside.",
+   "dur": 6.406
+  },
+  {
+   "text": "When it heals, the newer heartbeats flow across and everyone agrees again.",
+   "dur": 3.982
+  },
+  {
+   "text": "So gossip is right for who's probably alive, but decisions like who leads need a real consensus protocol.",
+   "dur": 6.546
+  },
+  {
+   "text": "Now, which node holds a key? Hashing modulo the node count breaks badly: add one node and almost every key moves.",
+   "dur": 7.261
+  },
+  {
+   "text": "On a hash ring, a key belongs to the next node clockwise, so a new node only takes over the slice before it.",
+   "dur": 6.332
+  },
+  {
+   "text": "Give each node many virtual positions, and the load evens out, with a little taken from everyone.",
+   "dur": 5.592
+  },
+  {
+   "text": "To find the owner, a finger table keeps pointers one, two, four, eight steps away, so each hop halves the distance.",
+   "dur": 6.981
+  },
+  {
+   "text": "Inside a data center, systems like Cassandra simply let every node know the whole ring, for one hop.",
+   "dur": 6.024
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Gossip reaches everyone in a logarithmic number of rounds.",
+   "dur": 3.577
+  },
+  {
+   "text": "Detect failures with heartbeats, indirect probes, and suspicion before death.",
+   "dur": 4.465
+  },
+  {
+   "text": "Gossip views can disagree, so use consensus for decisions.",
+   "dur": 3.586
+  },
+  {
+   "text": "A hash ring with virtual nodes moves few keys.",
+   "dur": 2.675
+  },
+  {
+   "text": "And routing takes one hop, or a logarithmic number of hops.",
+   "dur": 3.55
+  },
+  {
+   "text": "Now open the gossip playground in this lesson, and split the network in two.",
+   "dur": 4.252
+  }
+ ]
+}

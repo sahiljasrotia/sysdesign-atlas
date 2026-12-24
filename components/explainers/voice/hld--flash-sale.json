@@ -1,0 +1,106 @@
+{
+ "src": "/explainers/hld/flash-sale/voice.mp3?v=987ff0cc13",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "A flash sale, explained from zero in about two minutes.",
+   "dur": 3.306
+  },
+  {
+   "text": "Five thousand units go on sale at noon, and two million people press buy in the same second.",
+   "dur": 5.287
+  },
+  {
+   "text": "The classic bug: read the stock, check it, then write the new value.",
+   "dur": 3.808
+  },
+  {
+   "text": "Two buyers read one unit at the same moment, and both buy it. Under real load, you sell thousands you don't have.",
+   "dur": 6.623
+  },
+  {
+   "text": "Do the check and the write in one statement: decrement only if stock is above zero. Zero rows changed means sold out.",
+   "dur": 7.667
+  },
+  {
+   "text": "In Redis, a small Lua script does the same thing atomically.",
+   "dur": 3.482
+  },
+  {
+   "text": "Even atomic updates queue up when everyone hits one row. Latency climbs to seconds.",
+   "dur": 5.17
+  },
+  {
+   "text": "So split the stock into buckets, say ten buckets of five hundred.",
+   "dur": 3.557
+  },
+  {
+   "text": "Each buyer decrements a random bucket, and skips to another if it's empty. Ten times less contention.",
+   "dur": 6.162
+  },
+  {
+   "text": "Two million people can't all reach checkout at once, so put a waiting room in front.",
+   "dur": 4.643
+  },
+  {
+   "text": "It runs at the edge and gives everyone a place in line.",
+   "dur": 3.018
+  },
+  {
+   "text": "Checkout admits buyers at a rate it can actually handle, say two thousand a second.",
+   "dur": 4.778
+  },
+  {
+   "text": "Admitted buyers get a signed token. Checkout rejects anyone without one, so nobody skips the line.",
+   "dur": 6.098
+  },
+  {
+   "text": "The sale page itself is static, served by the CDN, with cache expiry staggered so it never all expires at noon.",
+   "dur": 7.643
+  },
+  {
+   "text": "Adding to the cart reserves a unit. If people walk away, that stock is stuck and the sale looks sold out.",
+   "dur": 6.166
+  },
+  {
+   "text": "Give every hold an expiry, maybe ten minutes, and return the unit when it lapses.",
+   "dur": 4.792
+  },
+  {
+   "text": "And bots will try to buy everything in the first two seconds.",
+   "dur": 3.01
+  },
+  {
+   "text": "Limit one per account, check devices, and rate-limit hard at the edge.",
+   "dur": 4.004
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Check and decrement stock in one atomic step.",
+   "dur": 2.679
+  },
+  {
+   "text": "Split hot stock into buckets.",
+   "dur": 1.75
+  },
+  {
+   "text": "Use a waiting room to admit buyers at a safe rate.",
+   "dur": 3.016
+  },
+  {
+   "text": "Make holds expire, so stock comes back.",
+   "dur": 2.397
+  },
+  {
+   "text": "And serve static pages with staggered expiry, and limit bots.",
+   "dur": 3.703
+  },
+  {
+   "text": "Now open the flash sale playground in this lesson, and try reading stock, then writing it.",
+   "dur": 5.182
+  }
+ ]
+}

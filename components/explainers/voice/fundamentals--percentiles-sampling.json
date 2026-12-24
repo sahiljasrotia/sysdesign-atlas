@@ -1,0 +1,106 @@
+{
+ "src": "/explainers/fundamentals/percentiles-sampling/voice.mp3?v=22374463fd",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Percentiles and sampling, explained from zero in about two minutes.",
+   "dur": 4.024
+  },
+  {
+   "text": "Users feel the slowest requests, so we track the 99th percentile. Doing that across a fleet is harder than it looks.",
+   "dur": 7.407
+  },
+  {
+   "text": "Eight servers. Seven have a p99 around a hundred and sixty milliseconds. One has garbage collection pauses, and its p99 is over a second.",
+   "dur": 9.854
+  },
+  {
+   "text": "Average the eight numbers and the dashboard says three hundred milliseconds.",
+   "dur": 3.972
+  },
+  {
+   "text": "But the real p99 across every request is about a hundred and seventy-five.",
+   "dur": 5.495
+  },
+  {
+   "text": "The average is simply a different number, and it hides the real tail, the slowest one in a thousand.",
+   "dur": 5.581
+  },
+  {
+   "text": "Each host should send a summary of its whole distribution. Fixed histogram buckets merge perfectly, but they're only as precise as their bounds.",
+   "dur": 8.694
+  },
+  {
+   "text": "A t-digest is a smarter summary: about fifty weighted points, under a kilobyte.",
+   "dur": 4.856
+  },
+  {
+   "text": "It keeps tiny clusters at the tails and big ones in the middle, so high percentiles stay accurate.",
+   "dur": 5.37
+  },
+  {
+   "text": "Hosts ship digests, the backend merges them, and then reads the percentiles.",
+   "dur": 4.636
+  },
+  {
+   "text": "One setting, the compression, trades size against accuracy.",
+   "dur": 3.289
+  },
+  {
+   "text": "A percentile measured since startup is diluted by all the healthy history, so a regression barely moves it.",
+   "dur": 6.346
+  },
+  {
+   "text": "Store one digest per short interval, and merge just the intervals in the window you're looking at.",
+   "dur": 5.036
+  },
+  {
+   "text": "For long retention, roll those intervals up into coarser ones.",
+   "dur": 3.756
+  },
+  {
+   "text": "Sometimes you want examples, not statistics. Keeping the first hundred requests misses everything that happens later.",
+   "dur": 6.874
+  },
+  {
+   "text": "Reservoir sampling fixes that. Keep the first k. After that, keep each new item with probability k over n, replacing a random slot.",
+   "dur": 9.131
+  },
+  {
+   "text": "Every item seen so far ends up in the sample with equal chance, in fixed memory.",
+   "dur": 4.817
+  },
+  {
+   "text": "For tracing, also keep every error and slow trace, and sample the rest.",
+   "dur": 4.358
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Never average percentiles.",
+   "dur": 1.641
+  },
+  {
+   "text": "Ship mergeable summaries, like histograms or t-digests.",
+   "dur": 3.629
+  },
+  {
+   "text": "A t-digest keeps tails accurate in a tiny size.",
+   "dur": 2.938
+  },
+  {
+   "text": "Store digests per interval, and merge them for each window.",
+   "dur": 3.327
+  },
+  {
+   "text": "And use reservoir sampling for fair examples.",
+   "dur": 2.545
+  },
+  {
+   "text": "Now open the percentiles playground in this lesson, and try averaging the p99s.",
+   "dur": 5.25
+  }
+ ]
+}

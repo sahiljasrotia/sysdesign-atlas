@@ -1,0 +1,110 @@
+{
+ "src": "/explainers/hld/search-service/voice.mp3?v=9563b5326a",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "A product search service, explained from zero in about two minutes.",
+   "dur": 3.752
+  },
+  {
+   "text": "A hundred million products, and every search should answer in about fifty milliseconds.",
+   "dur": 4.731
+  },
+  {
+   "text": "A database scans rows. A search engine flips that around.",
+   "dur": 3.706
+  },
+  {
+   "text": "The inverted index maps every word to the list of documents that contain it.",
+   "dur": 4.299
+  },
+  {
+   "text": "A query intersects those lists. Red jacket is just the documents in both lists.",
+   "dur": 5.131
+  },
+  {
+   "text": "Analyzers normalize words first, lowercasing and stemming them, and results are ranked by relevance.",
+   "dur": 6.169
+  },
+  {
+   "text": "One index doesn't fit on one machine, so documents are spread across shards.",
+   "dur": 4.287
+  },
+  {
+   "text": "A coordinator sends the query to every shard.",
+   "dur": 2.679
+  },
+  {
+   "text": "Each returns its own top ten, and the coordinator merges them.",
+   "dur": 3.727
+  },
+  {
+   "text": "The catch: a query is only as fast as its slowest shard. One shard pausing for garbage collection slows every search.",
+   "dur": 7.677
+  },
+  {
+   "text": "So keep replicas of every shard, and send a backup request if one is late.",
+   "dur": 4.464
+  },
+  {
+   "text": "The catalog database stays the source of truth. Changes flow through a change stream to indexers.",
+   "dur": 5.829
+  },
+  {
+   "text": "New documents become searchable after a short refresh, around a second.",
+   "dur": 4.132
+  },
+  {
+   "text": "Big bulk imports shouldn't share machines with live queries, or search slows to a crawl.",
+   "dur": 4.784
+  },
+  {
+   "text": "Search is eventually consistent, so the real price and stock are always checked at checkout.",
+   "dur": 5.036
+  },
+  {
+   "text": "Deep paging is expensive. Page five hundred makes every shard sort ten thousand results.",
+   "dur": 5.744
+  },
+  {
+   "text": "Cap how deep people can go, and use cursors that continue from the last result instead.",
+   "dur": 5.154
+  },
+  {
+   "text": "Changing how text is analyzed needs a full reindex. Doing it in place gives half-broken results for hours.",
+   "dur": 6.779
+  },
+  {
+   "text": "Build a new index alongside, then switch an alias to it in one step. Rolling back is flipping it back.",
+   "dur": 6.139
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "An inverted index maps each word to its documents.",
+   "dur": 3.194
+  },
+  {
+   "text": "Queries scatter to every shard, and the slowest one sets the latency.",
+   "dur": 3.983
+  },
+  {
+   "text": "Use replicas and hedged requests.",
+   "dur": 2.05
+  },
+  {
+   "text": "Feed it with a change stream, refreshed about every second, with bulk work kept apart.",
+   "dur": 4.875
+  },
+  {
+   "text": "Use cursors for paging, and reindex behind an alias.",
+   "dur": 3.293
+  },
+  {
+   "text": "Now open the search playground in this lesson, and make one shard slow.",
+   "dur": 3.966
+  }
+ ]
+}

@@ -335,4 +335,59 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     load: () => import("./scripts/log-structured-storage"),
     voice: () => import("./voice/deep-dives--log-structured-storage.json"),
   },
+  "hld/object-storage": {
+    minutes: 3,
+    load: () => import("./scripts/object-storage"),
+    voice: () => import("./voice/hld--object-storage.json"),
+  },
+  "hld/photo-sharing": {
+    minutes: 3,
+    load: () => import("./scripts/photo-sharing"),
+    voice: () => import("./voice/hld--photo-sharing.json"),
+  },
+  "hld/flash-sale": {
+    minutes: 2,
+    load: () => import("./scripts/flash-sale"),
+    voice: () => import("./voice/hld--flash-sale.json"),
+  },
+  "hld/search-service": {
+    minutes: 2,
+    load: () => import("./scripts/search-service"),
+    voice: () => import("./voice/hld--search-service.json"),
+  },
+  "hld/image-cdn": {
+    minutes: 2,
+    load: () => import("./scripts/image-cdn"),
+    voice: () => import("./voice/hld--image-cdn.json"),
+  },
+  "fundamentals/retries-backpressure": {
+    minutes: 2,
+    load: () => import("./scripts/retries-backpressure"),
+    voice: () => import("./voice/fundamentals--retries-backpressure.json"),
+  },
+  "fundamentals/backups-recovery": {
+    minutes: 2,
+    load: () => import("./scripts/backups-recovery"),
+    voice: () => import("./voice/fundamentals--backups-recovery.json"),
+  },
+  "fundamentals/data-modeling": {
+    minutes: 2,
+    load: () => import("./scripts/data-modeling"),
+    voice: () => import("./voice/fundamentals--data-modeling.json"),
+  },
+  "fundamentals/gossip-dht": {
+    minutes: 2,
+    load: () => import("./scripts/gossip-dht"),
+    voice: () => import("./voice/fundamentals--gossip-dht.json"),
+  },
+  "fundamentals/geofencing": {
+    minutes: 2,
+    load: () => import("./scripts/geofencing"),
+    voice: () => import("./voice/fundamentals--geofencing.json"),
+  },
+  "fundamentals/percentiles-sampling": {
+    minutes: 2,
+    load: () => import("./scripts/percentiles-sampling"),
+    voice: () => import("./voice/fundamentals--percentiles-sampling.json"),
+  },
 };

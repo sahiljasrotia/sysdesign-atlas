@@ -1,0 +1,110 @@
+{
+ "src": "/explainers/fundamentals/data-modeling/voice.mp3?v=0b33f314b8",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Data modelling patterns, explained from zero in about two minutes.",
+   "dur": 3.866
+  },
+  {
+   "text": "Most database pain comes from a model that doesn't match how the app reads it.",
+   "dur": 4.316
+  },
+  {
+   "text": "Start with the questions your app will ask, not with the entities.",
+   "dur": 3.554
+  },
+  {
+   "text": "Write down each query and how often it runs, then design keys and indexes so every one is cheap.",
+   "dur": 5.999
+  },
+  {
+   "text": "Forget one index and that query scans the whole table, getting slower as the data grows.",
+   "dur": 5.358
+  },
+  {
+   "text": "Here, an index on customer and date answers recent orders with one short range read.",
+   "dur": 5.35
+  },
+  {
+   "text": "The partition key decides which node holds a row. Partition by order id, and one customer's orders are scattered everywhere.",
+   "dur": 7.937
+  },
+  {
+   "text": "Partition by customer id instead, and they sit together, sorted by date, on one node.",
+   "dur": 5.545
+  },
+  {
+   "text": "Partitioning by day looks tidy, but all of today's writes then land on a single node.",
+   "dur": 5.029
+  },
+  {
+   "text": "And watch for giant keys. One reseller with forty percent of all orders overloads its partition.",
+   "dur": 5.899
+  },
+  {
+   "text": "Split those keys into buckets, and read the buckets together.",
+   "dur": 3.186
+  },
+  {
+   "text": "Embed data inside a record when it's always read together and stays small.",
+   "dur": 4.234
+  },
+  {
+   "text": "Reference it instead when it's shared, large, or changes on its own.",
+   "dur": 3.989
+  },
+  {
+   "text": "References invite the N plus one problem: one query for the list, then one more per item.",
+   "dur": 5.638
+  },
+  {
+   "text": "Batch those lookups into a single query, and fifty round trips become one.",
+   "dur": 4.128
+  },
+  {
+   "text": "Counting orders for a product on every page view repeats the same expensive work.",
+   "dur": 4.904
+  },
+  {
+   "text": "Keep a small counts table instead, updated as order events arrive.",
+   "dur": 4.026
+  },
+  {
+   "text": "Deduplicate those events, or retries slowly push the counts out of line.",
+   "dur": 4.097
+  },
+  {
+   "text": "That's denormalizing on purpose: for a query you know is hot, with a clear way to keep it correct.",
+   "dur": 5.612
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Start from your access patterns.",
+   "dur": 1.594
+  },
+  {
+   "text": "Index for every frequent query.",
+   "dur": 1.837
+  },
+  {
+   "text": "Choose partition keys for locality, without hot spots.",
+   "dur": 3.249
+  },
+  {
+   "text": "Embed or reference deliberately, and batch to avoid N plus one.",
+   "dur": 3.922
+  },
+  {
+   "text": "And precompute hot reads, with deduplication.",
+   "dur": 2.681
+  },
+  {
+   "text": "Now open the data modelling playground in this lesson, and try partitioning by time.",
+   "dur": 4.907
+  }
+ ]
+}

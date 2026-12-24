@@ -1,0 +1,130 @@
+{
+ "src": "/explainers/hld/object-storage/voice.mp3?v=3ed4d134b9",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Object storage, explained from zero in about three minutes.",
+   "dur": 3.59
+  },
+  {
+   "text": "Trillions of files, any size, and you almost never lose one.",
+   "dur": 3.69
+  },
+  {
+   "text": "The core idea is to split an object store into two very different parts.",
+   "dur": 4.106
+  },
+  {
+   "text": "A metadata service maps each bucket and key to where its bytes live. It's small, indexed, and strongly consistent.",
+   "dur": 7.006
+  },
+  {
+   "text": "The bytes themselves sit on data nodes: big disks holding immutable chunks.",
+   "dur": 4.399
+  },
+  {
+   "text": "Keeping them apart matters, because metadata needs fast lookups and data needs cheap capacity.",
+   "dur": 5.649
+  },
+  {
+   "text": "Don't stream big uploads through your own API servers. They become the bottleneck.",
+   "dur": 4.626
+  },
+  {
+   "text": "Instead, hand the client a presigned URL, a short-lived signed permission to write one key directly to storage.",
+   "dur": 7.248
+  },
+  {
+   "text": "Large files go up in parts, in parallel. If one part fails, only that part is retried.",
+   "dur": 5.738
+  },
+  {
+   "text": "The object appears only when all parts are durable and the metadata entry is committed.",
+   "dur": 5.093
+  },
+  {
+   "text": "Three full copies of everything is simple, but it triples your disk bill.",
+   "dur": 3.749
+  },
+  {
+   "text": "Erasure coding splits each object into six data pieces",
+   "dur": 3.678
+  },
+  {
+   "text": "and computes three parity pieces from them.",
+   "dur": 2.125
+  },
+  {
+   "text": "Spread the nine pieces across different racks. Any six of them rebuild the object.",
+   "dur": 4.706
+  },
+  {
+   "text": "That survives three failures for only fifty percent extra disk.",
+   "dur": 3.756
+  },
+  {
+   "text": "The cost is repair work: rebuilding a lost piece means reading six others. Very hot data often stays replicated.",
+   "dur": 7.404
+  },
+  {
+   "text": "Because metadata is a sorted, consistent index, a write is visible to the very next read, and listing is a range scan by prefix.",
+   "dur": 8.231
+  },
+  {
+   "text": "That's read-after-write consistency, which S3 now guarantees.",
+   "dur": 3.765
+  },
+  {
+   "text": "The danger is a hot prefix: millions of writes landing on one metadata shard.",
+   "dur": 4.954
+  },
+  {
+   "text": "So metadata shards split by key range as they grow, like any sorted database.",
+   "dur": 4.991
+  },
+  {
+   "text": "At this scale, disks fail every single day.",
+   "dur": 2.358
+  },
+  {
+   "text": "Background scrubbers keep re-reading chunks and comparing checksums, so silent corruption is found early.",
+   "dur": 6.072
+  },
+  {
+   "text": "A repair queue rebuilds missing pieces quickly. Durability is really a race: repair faster than things break.",
+   "dur": 6.596
+  },
+  {
+   "text": "And versioning keeps old versions, so an accidental delete or overwrite can be undone.",
+   "dur": 5.024
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Split metadata from data.",
+   "dur": 1.591
+  },
+  {
+   "text": "Upload directly to storage with presigned, multipart uploads.",
+   "dur": 3.912
+  },
+  {
+   "text": "Use erasure coding: six plus three pieces survive three losses.",
+   "dur": 4.134
+  },
+  {
+   "text": "Keep metadata sorted and consistent, for reads and listing.",
+   "dur": 3.618
+  },
+  {
+   "text": "And scrub, repair quickly, and keep versions.",
+   "dur": 2.478
+  },
+  {
+   "text": "Now open the object storage playground in this lesson, and try putting every fragment in one zone.",
+   "dur": 5.723
+  }
+ ]
+}
