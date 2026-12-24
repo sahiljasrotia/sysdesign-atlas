@@ -25,6 +25,7 @@ export const metadata: Metadata = {
   description: SITE_DESC,
   openGraph: { type: "website", siteName: "SysDesign Atlas", title: SITE_TITLE, description: SITE_DESC },
   twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESC },
+  verification: { google: "jkYwmQSGoRd7bgeg1N_JnONsbsLPKU41S59t7T8572A" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
