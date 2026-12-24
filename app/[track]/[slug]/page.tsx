@@ -6,6 +6,8 @@ import { Lesson } from "@/components/Lesson";
 import { visuals, widgets, compares } from "@/data/visuals";
 import { guides } from "@/data/guides";
 import { GuideArticle } from "@/components/GuideArticle";
+import { JsonLd } from "@/components/JsonLd";
+import { lessonSchema } from "@/data/schema";
 
 type P = { params: Promise<{ track: string; slug: string }> };
 
@@ -40,6 +42,7 @@ export default async function TopicPage({ params }: P) {
 
   return (
     <div data-track={track.id}>
+      <JsonLd data={lessonSchema(track, topic)} />
       <div className="crumbs">
         <Link href="/">Home</Link> / <Link href={`/${track.id}`}>{track.short}</Link> / {topic.title}
       </div>

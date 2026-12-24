@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { allTopics, topicKey, tracks } from "@/data/tracks";
 import { EXPLAINERS } from "@/components/explainers/registry";
+import { pageMeta } from "@/data/site";
 
-export const metadata = {
-  title: "Animated videos · SysDesign Atlas",
-  description: "System design lessons explained from zero with animation, a voice-over and subtitles. Every chapter is marked on the timeline.",
-};
+export const metadata = pageMeta(
+  "Animated videos · SysDesign Atlas",
+  "System design lessons explained from zero with animation, a voice-over and subtitles. Every chapter is marked on the timeline.",
+  "/videos",
+);
 
 export default function VideosPage() {
   const list = allTopics.filter((t) => EXPLAINERS[topicKey(t.trackId, t.slug)]);

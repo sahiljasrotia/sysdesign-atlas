@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { OG_IMAGES } from "@/data/site";
+import { pageMeta } from "@/data/site";
 import { notFound } from "next/navigation";
 import { tracks, getTrack, topicKey } from "@/data/tracks";
 import { DoneDot, ProgressBar } from "@/components/Progress";
 import { Level } from "@/lib/types";
 import { visuals, widgets } from "@/data/visuals";
+import { JsonLd } from "@/components/JsonLd";
+import { breadcrumbs } from "@/data/schema";
 
 export function generateStaticParams() {
   return tracks.map((t) => ({ track: t.id }));
@@ -13,8 +15,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ track: string }> }) {
   const t = getTrack((await params).track);
   if (!t) return { title: "Not found" };
-  const title = `${t.title} · SysDesign Atlas`;
-  return { title, alternates: { canonical: `/${t.id}` }, openGraph: { images: OG_IMAGES, title, url: `/${t.id}` }, twitter: { card: "summary_large_image", images: OG_IMAGES.map((i) => i.url), title } };
+  return pageMeta(`${t.title} · SysDesign Atlas`, t.blurb, `/${t.id}`);
 }
 
 const order: Level[] = ["Core", "Advanced", "Staff+"];
@@ -33,6 +34,7 @@ export default async function TrackPage({ params }: { params: Promise<{ track: s
 
   return (
     <div data-track={track.id}>
+      <JsonLd data={breadcrumbs([track.title, `/${track.id}`])} />
       <div className="crumbs">
         <Link href="/">Home</Link> / {track.short}
       </div>

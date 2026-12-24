@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { allTopics } from "@/data/tracks";
 import { Practice } from "@/components/Practice";
+import { pageMeta } from "@/data/site";
 
-export const metadata = { title: "Mock interview practice · SysDesign Atlas" };
+export const metadata = pageMeta(
+  "Mock interview practice · SysDesign Atlas",
+  "Draw a random system design interview question, start the timer and answer out loud, with questions from every track.",
+  "/practice",
+);
 
 export default function PracticePage() {
   const prompts = allTopics.flatMap((t) =>

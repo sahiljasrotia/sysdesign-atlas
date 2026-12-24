@@ -4,6 +4,9 @@ import { roadmaps } from "@/data/roadmaps";
 import { visuals, widgets } from "@/data/visuals";
 import { ProgressBar, ResetProgress } from "@/components/Progress";
 import { Search } from "@/components/Search";
+import { JsonLd } from "@/components/JsonLd";
+import { siteSchema } from "@/data/schema";
+import { SITE_DESC } from "@/data/site";
 
 export const metadata = { alternates: { canonical: "/" } };
 
@@ -23,6 +26,7 @@ export default function Home() {
 
   return (
     <>
+      <JsonLd data={siteSchema(SITE_DESC)} />
       <section className="hero2">
         <div>
           <span className="hero-badge"><span>New</span> {playgrounds} technology playgrounds with 150+ break-it scenarios</span>

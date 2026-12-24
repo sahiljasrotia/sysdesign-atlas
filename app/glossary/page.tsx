@@ -2,11 +2,13 @@ import Link from "next/link";
 import { guides } from "@/data/guides";
 import { allTopics, topicKey } from "@/data/tracks";
 import { GlossaryList, GlossaryEntry } from "@/components/GlossaryList";
+import { pageMeta } from "@/data/site";
 
-export const metadata = {
-  title: "Glossary · SysDesign Atlas",
-  description: "Every key system design, distributed systems and AI term in one place, with a short definition and a link to the lesson that explains it.",
-};
+export const metadata = pageMeta(
+  "Glossary · SysDesign Atlas",
+  "Every key system design, distributed systems and AI term in one place, with a short definition and a link to the lesson that explains it.",
+  "/glossary",
+);
 
 export default function GlossaryPage() {
   const seen = new Map<string, GlossaryEntry>();
