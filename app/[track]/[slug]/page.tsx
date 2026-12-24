@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OG_IMAGES } from "@/data/site";
 import { notFound } from "next/navigation";
 import { tracks, getTopic, topicKey } from "@/data/tracks";
 import { Lesson } from "@/components/Lesson";
@@ -15,7 +16,16 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: P) {
   const { track, slug } = await params;
   const r = getTopic(track, slug);
-  return { title: r ? `${r.topic.title} · SysDesign Atlas` : "Not found", description: r?.topic.summary };
+  if (!r) return { title: "Not found" };
+  const title = `${r.topic.title} · SysDesign Atlas`;
+  const url = `/${track}/${slug}`;
+  return {
+    title,
+    description: r.topic.summary,
+    alternates: { canonical: url },
+    openGraph: { images: OG_IMAGES, type: "article", siteName: "SysDesign Atlas", url, title, description: r.topic.summary },
+    twitter: { card: "summary_large_image", images: OG_IMAGES.map((i) => i.url), title, description: r.topic.summary },
+  };
 }
 
 export default async function TopicPage({ params }: P) {

@@ -5,6 +5,8 @@ import { visuals, widgets } from "@/data/visuals";
 import { ProgressBar, ResetProgress } from "@/components/Progress";
 import { Search } from "@/components/Search";
 
+export const metadata = { alternates: { canonical: "/" } };
+
 export default function Home() {
   const allIds = allTopics.map((t) => topicKey(t.trackId, t.slug));
   const searchItems = allTopics.map((t) => ({

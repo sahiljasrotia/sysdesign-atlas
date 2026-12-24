@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OG_IMAGES } from "@/data/site";
 import { notFound } from "next/navigation";
 import { roadmaps, getRoadmap } from "@/data/roadmaps";
 import { ProgressBar } from "@/components/Progress";
@@ -12,7 +13,9 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: P) {
   const r = getRoadmap((await params).slug);
-  return { title: r ? `${r.title} · SysDesign Atlas` : "Not found" };
+  if (!r) return { title: "Not found" };
+  const title = `${r.title} · SysDesign Atlas`;
+  return { title, description: r.summary, alternates: { canonical: `/roadmaps/${r.slug}` }, openGraph: { images: OG_IMAGES, title, description: r.summary, url: `/roadmaps/${r.slug}` }, twitter: { card: "summary_large_image", images: OG_IMAGES.map((i) => i.url), title, description: r.summary } };
 }
 
 export default async function RoadmapPage({ params }: P) {

@@ -351,7 +351,7 @@
   padding: 0 10px;
   border-radius: 9px;
   border: 1px solid var(--border-strong, #cfd5de);
-  background: var(--bg-elev, #fff);
+  background: var(--panel, #fff);
   color: inherit;
   font: inherit;
   font-weight: 700;
@@ -433,7 +433,7 @@
   padding: 7px 10px;
   border-radius: 9px;
   border: 1px solid var(--border, #e2e6ec);
-  background: var(--bg-elev, #fff);
+  background: var(--panel, #fff);
   color: inherit;
   font: inherit;
   font-size: 0.9rem;
@@ -442,7 +442,7 @@
 }
 .ex-chapters button.is-current {
   border-color: var(--ex-accent);
-  background: color-mix(in srgb, var(--ex-accent) 12%, var(--bg-elev, #fff));
+  background: color-mix(in srgb, var(--ex-accent) 12%, var(--panel, #fff));
 }
 .ex-chapters .n {
   font-weight: 800;

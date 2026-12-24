@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OG_IMAGES } from "@/data/site";
 import { notFound } from "next/navigation";
 import { tracks, getTrack, topicKey } from "@/data/tracks";
 import { DoneDot, ProgressBar } from "@/components/Progress";
@@ -11,7 +12,9 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ track: string }> }) {
   const t = getTrack((await params).track);
-  return { title: t ? `${t.title} · SysDesign Atlas` : "Not found" };
+  if (!t) return { title: "Not found" };
+  const title = `${t.title} · SysDesign Atlas`;
+  return { title, alternates: { canonical: `/${t.id}` }, openGraph: { images: OG_IMAGES, title, url: `/${t.id}` }, twitter: { card: "summary_large_image", images: OG_IMAGES.map((i) => i.url), title } };
 }
 
 const order: Level[] = ["Core", "Advanced", "Staff+"];
