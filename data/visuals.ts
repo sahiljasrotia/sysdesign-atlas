@@ -1,4 +1,5 @@
 import { VizSpec } from "@/lib/types";
+import { visuals2, widgets2 } from "./visuals2";
 
 /** Interactive architecture diagrams keyed by "trackId/slug". */
 export const visuals: Record<string, VizSpec> = {
@@ -1658,3 +1659,7 @@ export const compares: Record<string, string> = {
   "fundamentals/distributed-transactions": "cmp-txn",
   "hld/zero-downtime-db-migration": "cmp-sql-mongo",
 };
+
+/* second wave: object storage, photo sharing, catalog, search, image CDN + new Fundamentals */
+Object.assign(visuals, visuals2);
+Object.assign(widgets, widgets2);

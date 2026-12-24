@@ -7,6 +7,8 @@ import { lldGuides } from "./lld";
 import { aiGuides } from "./ai";
 import { caseStudyGuides } from "./casestudies";
 import { storageGuides } from "./storage";
+import { hldMoreGuides } from "./hld2";
+import { fundamentalsMoreGuides } from "./fundamentals2";
 
 /** Long-form guides keyed by "trackId/slug". */
 export const guides: Record<string, Guide> = {
@@ -18,4 +20,6 @@ export const guides: Record<string, Guide> = {
   ...aiGuides,
   ...caseStudyGuides,
   ...storageGuides,
+  ...hldMoreGuides,
+  ...fundamentalsMoreGuides,
 };

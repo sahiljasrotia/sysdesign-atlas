@@ -7,6 +7,8 @@ import { deepDives } from "./deepdives";
 import { patterns } from "./patterns";
 import { caseStudies } from "./casestudies";
 import { storageInternals } from "./storage";
+import { hldMore } from "./hld2";
+import { fundamentalsMore } from "./fundamentals2";
 
 export const tracks: Track[] = [
   {
@@ -15,7 +17,7 @@ export const tracks: Track[] = [
     short: "Fundamentals",
     icon: "🧱",
     blurb: "The building blocks every HLD answer is made of: caching, sharding, consistency, queues, consensus.",
-    topics: fundamentals,
+    topics: [...fundamentals, ...fundamentalsMore],
   },
   {
     id: "hld",
@@ -23,7 +25,7 @@ export const tracks: Track[] = [
     short: "HLD",
     icon: "🏗️",
     blurb: "End-to-end designs of real-world systems with numbers, diagrams and the deep dives interviewers push on.",
-    topics: hld,
+    topics: [...hld, ...hldMore],
   },
   {
     id: "deep-dives",

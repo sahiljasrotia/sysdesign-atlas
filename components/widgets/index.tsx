@@ -45,6 +45,17 @@ import { ReshardPlayground } from "../playground/Reshard";
 import { StranglerPlayground } from "../playground/Strangler";
 import { EnginePlayground } from "../playground/Engine";
 import { PlannerPlayground } from "../playground/Planner";
+import { ObjStorePlayground } from "../playground/ObjStore";
+import { PercentilesPlayground } from "../playground/Percentiles";
+import { GeofencePlayground } from "../playground/Geofence";
+import { GossipPlayground } from "../playground/Gossip";
+import { DataModelPlayground } from "../playground/DataModel";
+import { BackupsPlayground } from "../playground/Backups";
+import { RetriesPlayground } from "../playground/Retries";
+import { ImageCdnPlayground } from "../playground/ImageCdn";
+import { SearchPlayground } from "../playground/Search";
+import { FlashPlayground } from "../playground/Flash";
+import { PhotosPlayground } from "../playground/Photos";
 import { SqlToMongo } from "./sqlToMongo";
 import { LruSim, DebtSim, GpuMemCalc, AttentionViz, VectorSearch, LlmCostCalc, PrecisionRecall } from "./ai";
 
@@ -105,6 +116,17 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "crawler-pg": { label: "Crawler playground", C: CrawlerPlayground },
   "sched-pg": { label: "Scheduler playground", C: SchedulerPlayground },
   "drive-pg": { label: "File sync playground", C: DrivePlayground },
+  "objstore-pg": { label: "Object storage playground", C: ObjStorePlayground },
+  "pct-pg": { label: "Percentiles & sampling playground", C: PercentilesPlayground },
+  "geofence-pg": { label: "Geofencing playground", C: GeofencePlayground },
+  "gossip-pg": { label: "Gossip & DHT playground", C: GossipPlayground },
+  "datamodel-pg": { label: "Data modelling playground", C: DataModelPlayground },
+  "backups-pg": { label: "Backup & restore playground", C: BackupsPlayground },
+  "retries-pg": { label: "Retry & backpressure playground", C: RetriesPlayground },
+  "imagecdn-pg": { label: "Image CDN playground", C: ImageCdnPlayground },
+  "search-pg": { label: "Search cluster playground", C: SearchPlayground },
+  "flash-pg": { label: "Flash sale playground", C: FlashPlayground },
+  "photos-pg": { label: "Photo pipeline playground", C: PhotosPlayground },
   "topk-pg": { label: "Top-K playground", C: TopKPlayground },
   "adclick-pg": { label: "Click aggregation playground", C: AdClickPlayground },
   "collab-pg": { label: "Collaboration playground", C: CollabPlayground },
