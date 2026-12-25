@@ -29,7 +29,7 @@ export default function Home() {
       <JsonLd data={siteSchema(SITE_DESC)} />
       <section className="hero2">
         <div>
-          <span className="hero-badge"><span>New</span> {playgrounds} technology playgrounds with 150+ break-it scenarios</span>
+          <span className="hero-badge"><span>New</span> {playgrounds} technology playgrounds with 300+ break-it scenarios</span>
           <h1>
             System design, <span className="accent">learned by doing.</span>
           </h1>
