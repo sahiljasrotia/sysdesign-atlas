@@ -1,0 +1,158 @@
+{
+ "src": "/explainers/ai-system-design/fde-role-interview/voice.mp3?v=7de76969b9",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "The Forward Deployed Engineer, or FDE, explained from zero in about three and a half minutes.",
+   "dur": 5.934
+  },
+  {
+   "text": "What the job is, how the interview works, and how to use the experience you already have.",
+   "dur": 5.041
+  },
+  {
+   "text": "A big customer knows its own business, but not your product.",
+   "dur": 3.368
+  },
+  {
+   "text": "The product team knows the product, but not that customer's old systems, odd data and strict rules.",
+   "dur": 6.006
+  },
+  {
+   "text": "The Forward Deployed Engineer stands in the middle. You work with one customer at a time, and you write production code in their world.",
+   "dur": 7.449
+  },
+  {
+   "text": "A finished demo doesn't count as done.",
+   "dur": 1.915
+  },
+  {
+   "text": "You're done when people use it every day, and a number they care about has moved.",
+   "dur": 4.287
+  },
+  {
+   "text": "You own the whole line. Discover the real problem, and agree on a small first version.",
+   "dur": 4.978
+  },
+  {
+   "text": "Build it inside their environment, and test it with a few real users.",
+   "dur": 3.864
+  },
+  {
+   "text": "Then take it to production, and hand it over to their team.",
+   "dur": 3.074
+  },
+  {
+   "text": "And you bring back what you learned.",
+   "dur": 1.595
+  },
+  {
+   "text": "If three customers need the same connector, your product team should build it once, properly.",
+   "dur": 5.03
+  },
+  {
+   "text": "A backend engineer builds one product for many customers, and is judged on that product.",
+   "dur": 5.292
+  },
+  {
+   "text": "A solutions architect designs and advises, but somebody else often builds it.",
+   "dur": 4.813
+  },
+  {
+   "text": "A consultant usually delivers advice, or a project.",
+   "dur": 3.306
+  },
+  {
+   "text": "An FDE builds it, stays until it works, and is judged on that customer's result.",
+   "dur": 5.081
+  },
+  {
+   "text": "Job titles vary, so read the duties. Who writes the production code, and who owns the outcome?",
+   "dur": 5.593
+  },
+  {
+   "text": "Companies rarely publish their exact interview process, so ask your recruiter. These types come up most often.",
+   "dur": 6.452
+  },
+  {
+   "text": "A customer case: you get a vague problem, and turn it into a plan. This is the round that surprises most engineers.",
+   "dur": 7.236
+  },
+  {
+   "text": "Practical coding: clean messy data, call an API, or fix a bug in code you didn't write.",
+   "dur": 5.594
+  },
+  {
+   "text": "AI system design, often a document assistant or an agent, with the customer's limits added.",
+   "dur": 5.722
+  },
+  {
+   "text": "And behavioural questions about difficult customers, unclear goals and saying no.",
+   "dur": 4.605
+  },
+  {
+   "text": "Some companies add a take-home project or a presentation.",
+   "dur": 3.441
+  },
+  {
+   "text": "Weak candidates start drawing boxes. Strong candidates first ask about users, data and success.",
+   "dur": 6.287
+  },
+  {
+   "text": "They name one real person with one decision, not a whole department.",
+   "dur": 3.992
+  },
+  {
+   "text": "They cut the scope, and can explain why leaving something out is safe.",
+   "dur": 3.759
+  },
+  {
+   "text": "And they're honest about risk. They say what might fail, and how to find out in the first week.",
+   "dur": 5.006
+  },
+  {
+   "text": "You probably have good stories already: a difficult integration, a migration, an incident you explained to the business.",
+   "dur": 7.237
+  },
+  {
+   "text": "Tell each one in the same order. The person with the problem, what you asked, and what you left out.",
+   "dur": 5.523
+  },
+  {
+   "text": "Then what you built, the number that changed, and what you'd do differently.",
+   "dur": 3.628
+  },
+  {
+   "text": "If you've never built with language models, make one small app with real documents, and talk honestly about what broke.",
+   "dur": 6.681
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "An FDE writes production code for one customer, in that customer's world.",
+   "dur": 4.53
+  },
+  {
+   "text": "The work is done when people use it daily, and a number has moved.",
+   "dur": 3.521
+  },
+  {
+   "text": "Work that repeats should become part of the product.",
+   "dur": 2.58
+  },
+  {
+   "text": "Practise the customer case more than any other round.",
+   "dur": 2.793
+  },
+  {
+   "text": "And always ask before you build.",
+   "dur": 1.667
+  },
+  {
+   "text": "Next, the lesson on breaking down a vague problem, where you can practise a real customer meeting.",
+   "dur": 5.395
+  }
+ ]
+}

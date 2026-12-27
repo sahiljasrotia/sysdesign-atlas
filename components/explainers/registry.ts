@@ -390,4 +390,34 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     load: () => import("./scripts/percentiles-sampling"),
     voice: () => import("./voice/fundamentals--percentiles-sampling.json"),
   },
+  "ai-system-design/fde-role-interview": {
+    minutes: 4,
+    load: () => import("./scripts/fde-role-interview"),
+    voice: () => import("./voice/ai-system-design--fde-role-interview.json"),
+  },
+  "ai-system-design/fde-problem-decomposition": {
+    minutes: 4,
+    load: () => import("./scripts/fde-problem-decomposition"),
+    voice: () => import("./voice/ai-system-design--fde-problem-decomposition.json"),
+  },
+  "ai-system-design/fde-enterprise-integration": {
+    minutes: 4,
+    load: () => import("./scripts/fde-enterprise-integration"),
+    voice: () => import("./voice/ai-system-design--fde-enterprise-integration.json"),
+  },
+  "ai-system-design/fde-customer-environment": {
+    minutes: 4,
+    load: () => import("./scripts/fde-customer-environment"),
+    voice: () => import("./voice/ai-system-design--fde-customer-environment.json"),
+  },
+  "ai-system-design/fde-pilot-to-production": {
+    minutes: 4,
+    load: () => import("./scripts/fde-pilot-to-production"),
+    voice: () => import("./voice/ai-system-design--fde-pilot-to-production.json"),
+  },
+  "ai-system-design/fde-case-bank-assistant": {
+    minutes: 4,
+    load: () => import("./scripts/fde-case-bank-assistant"),
+    voice: () => import("./voice/ai-system-design--fde-case-bank-assistant.json"),
+  },
 };

@@ -1,0 +1,162 @@
+{
+ "src": "/explainers/ai-system-design/fde-pilot-to-production/voice.mp3?v=581b70fe32",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "From pilot to production, explained in about three and a half minutes.",
+   "dur": 3.815
+  },
+  {
+   "text": "The demo was a success. Three months later, nobody uses it. Here's why, and how to avoid it.",
+   "dur": 5.704
+  },
+  {
+   "text": "First, the demo used easy questions. Real users write unclear ones, with typos.",
+   "dur": 5.277
+  },
+  {
+   "text": "Second, nobody measured the starting point, so nobody can say whether it helped.",
+   "dur": 4.34
+  },
+  {
+   "text": "Third, it lives in a separate tab, and busy people go back to what they know.",
+   "dur": 4.265
+  },
+  {
+   "text": "And fourth, nobody owns it after you leave. The policies change, and the answers go wrong.",
+   "dur": 5.269
+  },
+  {
+   "text": "None of these is about the model, and you can plan for all four.",
+   "dur": 3.292
+  },
+  {
+   "text": "Here's one assistant with two scores. Ninety-five percent on questions the team wrote, and seventy-one on real chats.",
+   "dur": 7.153
+  },
+  {
+   "text": "So build your test set from a hundred to two hundred real cases.",
+   "dur": 3.602
+  },
+  {
+   "text": "Mix common questions, risky ones, some with no answer, and some that this user isn't allowed to see.",
+   "dur": 5.985
+  },
+  {
+   "text": "Small sets are noisy. Ninety percent of fifty cases could really be anything from eighty-two to ninety-eight.",
+   "dur": 6.385
+  },
+  {
+   "text": "Two hundred cases give you a much clearer answer.",
+   "dur": 2.647
+  },
+  {
+   "text": "And add every bad answer that users report, so the same mistake can't come back quietly.",
+   "dur": 5.144
+  },
+  {
+   "text": "Then grow in stages. Twenty users, ten percent, half, and everyone. Between two stages, there's a gate.",
+   "dur": 6.501
+  },
+  {
+   "text": "For example, eighty-five percent of real cases must pass, with zero permission leaks. Some failures are never acceptable, whatever the average.",
+   "dur": 8.972
+  },
+  {
+   "text": "Agree on that bar before you see any results. When an executive wants to launch early, you talk about a number, not an opinion.",
+   "dur": 7.392
+  },
+  {
+   "text": "If quality drops, step back a stage first, and investigate second.",
+   "dur": 4.003
+  },
+  {
+   "text": "And give the customer an off switch they can use without calling you.",
+   "dur": 3.341
+  },
+  {
+   "text": "Quality isn't enough. People have to use it. So put it inside the tool they already work in.",
+   "dur": 5.189
+  },
+  {
+   "text": "Show the source next to each answer. People trust what they can check.",
+   "dur": 3.651
+  },
+  {
+   "text": "And find a respected colleague who helps the others.",
+   "dur": 2.644
+  },
+  {
+   "text": "Trust grows slowly, week by week.",
+   "dur": 2.061
+  },
+  {
+   "text": "And it falls fast. A few bad answers at the start can cost you months.",
+   "dur": 3.87
+  },
+  {
+   "text": "That's why you begin with a narrow topic, and do it well.",
+   "dur": 2.981
+  },
+  {
+   "text": "After the launch, the world keeps changing while your prompt stays the same. A policy is updated, and the answers are suddenly wrong.",
+   "dur": 7.705
+  },
+  {
+   "text": "So name one person who owns the content.",
+   "dur": 2.372
+  },
+  {
+   "text": "A new model can also change the behaviour, even when it's better in general. Fix the version, test it on your own cases, then switch.",
+   "dur": 8.253
+  },
+  {
+   "text": "And read twenty real cases yourself, every week. A dashboard won't show you a polite answer that's wrong.",
+   "dur": 5.818
+  },
+  {
+   "text": "Prove the value in the customer's units. Eighteen thousand chats a day, one and a half minutes saved on each, is four hundred and fifty hours a day.",
+   "dur": 8.44
+  },
+  {
+   "text": "But be careful with claims. Saved minutes only become money if the team handles more work, or the queue gets shorter.",
+   "dur": 6.605
+  },
+  {
+   "text": "Then prepare to leave. Name an owner for the service, the content and the test set.",
+   "dur": 4.607
+  },
+  {
+   "text": "And do a practice week. They run it, and you only watch. What they ask you is what's missing from your notes.",
+   "dur": 5.886
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Test on real cases, not on demo questions.",
+   "dur": 2.869
+  },
+  {
+   "text": "Agree on the gate before you see the result.",
+   "dur": 2.103
+  },
+  {
+   "text": "Grow in stages, and step back early.",
+   "dur": 2.269
+  },
+  {
+   "text": "Put it inside their tool, and show the sources.",
+   "dur": 2.39
+  },
+  {
+   "text": "And name a content owner before you leave.",
+   "dur": 2.085
+  },
+  {
+   "text": "Now open the rollout playground in this lesson, and launch to everyone on day one. Then compare it with the careful rollout.",
+   "dur": 7.308
+  }
+ ]
+}

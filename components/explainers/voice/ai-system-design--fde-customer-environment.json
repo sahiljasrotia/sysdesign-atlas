@@ -1,0 +1,166 @@
+{
+ "src": "/explainers/ai-system-design/fde-customer-environment/voice.mp3?v=976f18b348",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Deploying in the customer's environment, explained in about three and a half minutes.",
+   "dur": 4.666
+  },
+  {
+   "text": "Your software works in your own cloud. Now it has to run in theirs, under their rules.",
+   "dur": 4.772
+  },
+  {
+   "text": "There are four places your software can run. The easiest is your own cloud. The data comes to you.",
+   "dur": 5.612
+  },
+  {
+   "text": "Second, the customer's cloud account. The data stays with them.",
+   "dur": 3.549
+  },
+  {
+   "text": "Third, on their own servers, with fixed hardware and slower changes.",
+   "dur": 3.874
+  },
+  {
+   "text": "And fourth, a network with no internet at all.",
+   "dur": 2.61
+  },
+  {
+   "text": "Moving to the right, they gain control, and every fix gets slower for you.",
+   "dur": 3.983
+  },
+  {
+   "text": "So ask in the first week. May the data leave? Can the system reach the internet? One 'no' can change the whole design.",
+   "dur": 7.027
+  },
+  {
+   "text": "The model has the same question. A public API gives you the best models, but text leaves the customer's network.",
+   "dur": 6.854
+  },
+  {
+   "text": "A model service inside their own cloud account is often the easiest one to get approved.",
+   "dur": 5.278
+  },
+  {
+   "text": "Or you run an open model on their own hardware, and nothing leaves the building.",
+   "dur": 4.37
+  },
+  {
+   "text": "Then you need enough memory. A seventy-billion-parameter model needs about a hundred and forty gigabytes, only for its weights.",
+   "dur": 7.316
+  },
+  {
+   "text": "Compressed to four bits, it's about thirty-five.",
+   "dur": 2.528
+  },
+  {
+   "text": "Hide the model behind one small interface, so that changing it is a setting, not a rewrite.",
+   "dur": 5.339
+  },
+  {
+   "text": "Most big customers have a security review, and it can take weeks.",
+   "dur": 3.649
+  },
+  {
+   "text": "If you start it when the build is finished, finished software sits there and waits.",
+   "dur": 3.912
+  },
+  {
+   "text": "Run both at the same time, and in this example you go live twenty working days earlier.",
+   "dur": 5.061
+  },
+  {
+   "text": "Bring the answers with you. A data flow diagram, what you store and for how long, who has access, and which other companies touch the data.",
+   "dur": 8.153
+  },
+  {
+   "text": "Now the network. Your cloud wants to reach a system inside theirs.",
+   "dur": 3.812
+  },
+  {
+   "text": "Most companies refuse to open a door into their network, or it takes many approvals.",
+   "dur": 4.812
+  },
+  {
+   "text": "So turn it around. Put a small agent on their side. It connects out, asks for work, and sends back the results.",
+   "dur": 6.664
+  },
+  {
+   "text": "Give the network team one clear page: host names, port, direction, and the reason.",
+   "dur": 4.974
+  },
+  {
+   "text": "Just asking for internet access gets you nowhere.",
+   "dur": 2.735
+  },
+  {
+   "text": "Here's a problem you'll only see at the customer. Many companies send all web traffic through a proxy.",
+   "dur": 5.801
+  },
+  {
+   "text": "It opens each connection, looks for threats, and signs it again with the company's own certificate.",
+   "dur": 5.713
+  },
+  {
+   "text": "Your app doesn't know that certificate, so every call fails.",
+   "dur": 3.278
+  },
+  {
+   "text": "The tempting fix is to switch the checks off. Never do that. Anyone on the path could then read the traffic.",
+   "dur": 6.122
+  },
+  {
+   "text": "The right fix is to add the company's root certificate to your app. Make it a setting from the start.",
+   "dur": 5.368
+  },
+  {
+   "text": "With no internet, your app can't download anything. Everything must be in one signed bundle, even the fonts.",
+   "dur": 6.393
+  },
+  {
+   "text": "There's only one honest test. Install it on a machine with the network cable unplugged.",
+   "dur": 5.055
+  },
+  {
+   "text": "And at many customers, you can't log in when something breaks.",
+   "dur": 3.216
+  },
+  {
+   "text": "So build one command that collects versions, settings and logs, and removes personal data. The customer reads it, then sends it.",
+   "dur": 7.921
+  },
+  {
+   "text": "And write error messages that say what to do, not just 'request failed'.",
+   "dur": 3.91
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Ask in week one whether the data may leave.",
+   "dur": 2.424
+  },
+  {
+   "text": "Run the security review alongside the build.",
+   "dur": 2.481
+  },
+  {
+   "text": "Connect outbound only, with a small agent on their side.",
+   "dur": 3.229
+  },
+  {
+   "text": "Trust the company's certificate, and never switch the checks off.",
+   "dur": 3.33
+  },
+  {
+   "text": "Put everything in one bundle, and plan for the day you can't log in.",
+   "dur": 3.799
+  },
+  {
+   "text": "Now open the customer environment playground in this lesson, and try to go live at a bank, or with no internet at all.",
+   "dur": 6.979
+  }
+ ]
+}

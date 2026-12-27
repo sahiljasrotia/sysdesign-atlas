@@ -1,0 +1,170 @@
+{
+ "src": "/explainers/ai-system-design/fde-enterprise-integration/voice.mp3?v=d3d8cc3e1e",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "Connecting to messy enterprise systems, explained in about three and a half minutes.",
+   "dur": 4.628
+  },
+  {
+   "text": "Getting data out of a customer's systems is easy once. Keeping it correct every day is the real job.",
+   "dur": 6.334
+  },
+  {
+   "text": "In a large company, the same person can exist in several systems, with several addresses.",
+   "dur": 5.498
+  },
+  {
+   "text": "Before you copy anything, ask which system wins when two of them disagree, and get a named person to answer.",
+   "dur": 6.272
+  },
+  {
+   "text": "Ask for a read-only account. It's quicker to approve, and you can't break anything.",
+   "dur": 4.617
+  },
+  {
+   "text": "Then choose the simplest access that works. A nightly file is a perfectly good answer for data that changes once a day.",
+   "dur": 7.298
+  },
+  {
+   "text": "Your connector logs in with an access token, and the token expires, often within about an hour.",
+   "dur": 5.825
+  },
+  {
+   "text": "If you don't renew it in time, every call fails.",
+   "dur": 2.646
+  },
+  {
+   "text": "The dangerous part is the silence. The sync stops, but nothing on the screen changes.",
+   "dur": 5.349
+  },
+  {
+   "text": "The assistant keeps answering, only from older and older data.",
+   "dur": 3.519
+  },
+  {
+   "text": "So renew the token early, and plan for the renewal itself failing.",
+   "dur": 3.863
+  },
+  {
+   "text": "After the first full load, you only fetch what changed since your last run. It looks simple, but it has a classic bug.",
+   "dur": 6.668
+  },
+  {
+   "text": "Say your last run was at ten o'clock.",
+   "dur": 1.852
+  },
+  {
+   "text": "A record was changed one minute before, but it's only saved one minute after.",
+   "dur": 4.33
+  },
+  {
+   "text": "The next run asks for changes after ten. That record is never picked up, and there's no error.",
+   "dur": 5.479
+  },
+  {
+   "text": "The fix is an overlap. Every run reads the last five minutes again.",
+   "dur": 4.042
+  },
+  {
+   "text": "Reading twice is safe if you write by the source ID, so nothing is duplicated.",
+   "dur": 4.709
+  },
+  {
+   "text": "And save the checkpoint only after the data is stored.",
+   "dur": 2.993
+  },
+  {
+   "text": "Now somebody deletes a policy at the source.",
+   "dur": 2.431
+  },
+  {
+   "text": "Your sync asks what changed, and a deleted document isn't in that list. So it stays in your copy, as a ghost.",
+   "dur": 6.985
+  },
+  {
+   "text": "Your assistant will happily quote a policy that was withdrawn last year.",
+   "dur": 3.978
+  },
+  {
+   "text": "The answer is a nightly reconcile job. It compares the full list of IDs on both sides, and repairs the difference.",
+   "dur": 7.298
+  },
+  {
+   "text": "Give it a brake. If it wants to delete a lot, stop and ask a person. The source may have sent half a list.",
+   "dur": 5.906
+  },
+  {
+   "text": "Permissions are the mistake that ends projects. If someone can't open a document, they must never see it in an answer.",
+   "dur": 7.002
+  },
+  {
+   "text": "So filter before the text reaches the model.",
+   "dur": 2.581
+  },
+  {
+   "text": "Telling the model to keep secrets isn't access control.",
+   "dur": 3.106
+  },
+  {
+   "text": "And be careful: when a folder becomes private, the documents often don't look changed, so a normal sync misses it.",
+   "dur": 6.593
+  },
+  {
+   "text": "For sensitive data, check with the source at the moment of the question.",
+   "dur": 3.772
+  },
+  {
+   "text": "Then prove it to their security team, with two real accounts.",
+   "dur": 3.294
+  },
+  {
+   "text": "The customer's API limit is shared with their own apps. If you use all of it, you slow down their business.",
+   "dur": 5.963
+  },
+  {
+   "text": "Do the sum early. Two million records, two hundred per page, takes about half an hour.",
+   "dur": 4.844
+  },
+  {
+   "text": "But if you need one call per record, it's more than four days. That can change your whole design.",
+   "dur": 5.27
+  },
+  {
+   "text": "And finally, alert on the age of the data. It catches every cause: expired logins, crashes, and the ones you didn't think of.",
+   "dur": 7.811
+  },
+  {
+   "text": "Show the age to users as well. They forgive old data when they can see that it's old.",
+   "dur": 4.789
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Get a named owner for each source of truth.",
+   "dur": 2.162
+  },
+  {
+   "text": "Sync with a checkpoint, an overlap, and writes that are safe to repeat.",
+   "dur": 3.714
+  },
+  {
+   "text": "Reconcile every night to remove ghosts.",
+   "dur": 2.341
+  },
+  {
+   "text": "Filter by permission before the model sees anything.",
+   "dur": 3.038
+  },
+  {
+   "text": "And have a freshness alert from the first version.",
+   "dur": 2.344
+  },
+  {
+   "text": "Now open the connector playground in this lesson, and let the login expire. Watch how long it takes until someone notices.",
+   "dur": 7.332
+  }
+ ]
+}

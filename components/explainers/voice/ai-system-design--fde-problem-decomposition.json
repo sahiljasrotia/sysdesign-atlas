@@ -1,0 +1,178 @@
+{
+ "src": "/explainers/ai-system-design/fde-problem-decomposition/voice.mp3?v=268ea7c959",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "How to break down a vague customer problem, in about three and a half minutes.",
+   "dur": 4.141
+  },
+  {
+   "text": "This is the skill that Forward Deployed Engineers use on day one, and it's a full interview round.",
+   "dur": 5.41
+  },
+  {
+   "text": "Customers often describe a solution, such as a chatbot, because that's what they've seen.",
+   "dur": 4.993
+  },
+  {
+   "text": "Your job is to find the problem behind it. Perhaps their agents just can't find the right policy.",
+   "dur": 5.844
+  },
+  {
+   "text": "Building the first thing they say is the most expensive mistake in this job.",
+   "dur": 4.078
+  },
+  {
+   "text": "In an interview, the vague sentence is the test. Do you ask, or do you start drawing?",
+   "dur": 4.572
+  },
+  {
+   "text": "Six questions open almost any problem.",
+   "dur": 2.539
+  },
+  {
+   "text": "Who has it? Ask for a person, not a department.",
+   "dur": 2.599
+  },
+  {
+   "text": "What do they do today? Ask to see the last real case, step by step.",
+   "dur": 3.895
+  },
+  {
+   "text": "What does it cost them, in time, money or risk?",
+   "dur": 2.643
+  },
+  {
+   "text": "What data exists? Ask to see twenty real examples this week.",
+   "dur": 3.681
+  },
+  {
+   "text": "How dangerous is a wrong answer? A bad film tip and a bad loan decision need very different designs.",
+   "dur": 6.532
+  },
+  {
+   "text": "And what would make them say, this is done, it worked?",
+   "dur": 2.541
+  },
+  {
+   "text": "Now find one user and one decision. Take a support agent, handling one chat.",
+   "dur": 5.052
+  },
+  {
+   "text": "Write down the steps, and put minutes next to each. Two minutes reading, four searching, two writing, and one closing.",
+   "dur": 6.579
+  },
+  {
+   "text": "Now it's obvious. Searching is the slowest step.",
+   "dur": 2.827
+  },
+  {
+   "text": "So don't start with a robot that writes everything. Start with the search.",
+   "dur": 3.892
+  },
+  {
+   "text": "And ask yourself: who will do what differently on Monday morning?",
+   "dur": 3.172
+  },
+  {
+   "text": "Next, look at the data before you design anything. 'It's all in SharePoint' can mean three hundred clean pages.",
+   "dur": 6.411
+  },
+  {
+   "text": "Or forty thousand files, with four versions of each.",
+   "dur": 2.979
+  },
+  {
+   "text": "Check five things. Does it exist, can you get access, is it correct, is it up to date, and are you allowed to use it?",
+   "dur": 6.507
+  },
+  {
+   "text": "Then read twenty to fifty real cases by hand. It'll teach you more than a week of planning.",
+   "dur": 5.205
+  },
+  {
+   "text": "Then decide who does each part. Use plain rules when the logic is clear and fixed. They're cheap and easy to explain.",
+   "dur": 6.975
+  },
+  {
+   "text": "Use a model for messy language, when a few mistakes can be handled. Finding, summarising and drafting.",
+   "dur": 6.309
+  },
+  {
+   "text": "Keep a person where a mistake is costly or can't be undone.",
+   "dur": 3.338
+  },
+  {
+   "text": "Most good first versions mix all three.",
+   "dur": 2.166
+  },
+  {
+   "text": "Saying that a part doesn't need AI is a strong sign in an interview, not a weak one.",
+   "dur": 4.516
+  },
+  {
+   "text": "Now cut it down to something small, real and useful. Fewer topics, fewer users, and less automation.",
+   "dur": 6.378
+  },
+  {
+   "text": "But never cut the safety parts: permissions, logging, and an off switch.",
+   "dur": 4.063
+  },
+  {
+   "text": "Agree on one main number the customer already cares about, such as handling time.",
+   "dur": 4.763
+  },
+  {
+   "text": "Add a guard number that must not get worse, and measure both before you build.",
+   "dur": 4.124
+  },
+  {
+   "text": "And write a stop rule. It shows confidence, and it protects both sides.",
+   "dur": 4.051
+  },
+  {
+   "text": "In the interview, say the problem back in one sentence, and ask whether you got it right.",
+   "dur": 4.797
+  },
+  {
+   "text": "The interviewer may change a fact halfway. Half the data is missing, or legal says no.",
+   "dur": 5.093
+  },
+  {
+   "text": "Say what changes and what stays the same. Don't defend the old plan.",
+   "dur": 4.009
+  },
+  {
+   "text": "Finish with your first week: who you'd meet, which examples you'd read, and what you'd show on Friday.",
+   "dur": 5.32
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "Ask six questions: who, today, cost, data, danger, done.",
+   "dur": 3.616
+  },
+  {
+   "text": "Find one user, one decision, and the slowest step.",
+   "dur": 2.962
+  },
+  {
+   "text": "Read real data before you design.",
+   "dur": 2.05
+  },
+  {
+   "text": "Mix rules, a model and a person.",
+   "dur": 2.125
+  },
+  {
+   "text": "Then build a small version one, with two numbers and a stop rule.",
+   "dur": 3.609
+  },
+  {
+   "text": "Now open the discovery playground in this lesson. You have thirty minutes with a customer. Choose your questions well.",
+   "dur": 6.516
+  }
+ ]
+}

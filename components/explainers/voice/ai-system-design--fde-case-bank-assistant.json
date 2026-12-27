@@ -1,0 +1,190 @@
+{
+ "src": "/explainers/ai-system-design/fde-case-bank-assistant/voice.mp3?v=77d859b63b",
+ "voice": "af_heart",
+ "lines": [
+  {
+   "text": "One full case study for a Forward Deployed Engineer, in about four minutes.",
+   "dur": 4.185
+  },
+  {
+   "text": "The bank and its numbers are invented, but the problems are the ones you'll meet.",
+   "dur": 4.144
+  },
+  {
+   "text": "The head of support at Harbor Bank wants a chatbot, live in three months.",
+   "dur": 3.859
+  },
+  {
+   "text": "They have four hundred agents, and eighteen thousand chats a day.",
+   "dur": 3.401
+  },
+  {
+   "text": "You sit next to three agents for a morning. In a nine-minute chat, they spend four minutes searching for the right policy.",
+   "dur": 6.541
+  },
+  {
+   "text": "And of six thousand policy files, only about nineteen hundred are current. The old ones still show up.",
+   "dur": 6.056
+  },
+  {
+   "text": "Compliance also says: no automatic answers to customers in the first version.",
+   "dur": 4.845
+  },
+  {
+   "text": "Now you can say the real problem in one sentence, and the head of support agrees.",
+   "dur": 4.535
+  },
+  {
+   "text": "Version one shows the right policy and a draft reply, inside the tool the agents already use. The agent checks it, and sends it.",
+   "dur": 8.097
+  },
+  {
+   "text": "Only two topics, and only one team of twenty.",
+   "dur": 2.717
+  },
+  {
+   "text": "The main number is handling time. The guard number is customers who have to contact the bank again.",
+   "dur": 5.524
+  },
+  {
+   "text": "There's a stop rule too.",
+   "dur": 1.335
+  },
+  {
+   "text": "And you don't tell the customer they were wrong. You say, the chatbot is still possible, and this is its first half.",
+   "dur": 6.365
+  },
+  {
+   "text": "Here's the design. Everything runs in the bank's own cloud account, in the European Union.",
+   "dur": 5.271
+  },
+  {
+   "text": "First a permission check, then a search over current policies only. Cleaning up that content helps more than any choice of model.",
+   "dur": 7.151
+  },
+  {
+   "text": "The index is updated whenever a policy changes, plus a nightly check for deleted ones.",
+   "dur": 5.564
+  },
+  {
+   "text": "The model writes a draft using only the passages that were found. If nothing fits, it says so.",
+   "dur": 5.607
+  },
+  {
+   "text": "Limits are plain rules in code. The model never decides who gets a refund.",
+   "dur": 4.376
+  },
+  {
+   "text": "And everything is logged for the auditors.",
+   "dur": 2.14
+  },
+  {
+   "text": "Now the numbers. Eighteen thousand chats in ten hours is one every two seconds.",
+   "dur": 5.002
+  },
+  {
+   "text": "Double it for the peak, with three drafts per chat, and you get three model calls a second. That's about seven hundred and seventy-five thousand tokens a minute.",
+   "dur": 8.977
+  },
+  {
+   "text": "Ask for that quota in week two, not on launch day.",
+   "dur": 2.72
+  },
+  {
+   "text": "With our example prices, the model costs about nine hundred dollars a day.",
+   "dur": 4.163
+  },
+  {
+   "text": "The saved time is worth about eleven thousand, if it's really used for other work.",
+   "dur": 4.654
+  },
+  {
+   "text": "Week six. The demo set scores ninety-five percent, but agents use only twenty-two percent of the drafts.",
+   "dur": 6.38
+  },
+  {
+   "text": "Don't guess. Read fifty ignored drafts together with two agents.",
+   "dur": 3.723
+  },
+  {
+   "text": "Some messages held two questions. Some used the bank's own short forms. And sometimes the panel loaded after the agent had already found the policy.",
+   "dur": 9.208
+  },
+  {
+   "text": "Three causes, and three simple fixes.",
+   "dur": 2.215
+  },
+  {
+   "text": "The honest score on real chats was seventy-one percent. Two weeks later it's eighty-eight, and use has almost tripled.",
+   "dur": 6.643
+  },
+  {
+   "text": "Then you grow, one step a week, and only when the gate is open.",
+   "dur": 3.484
+  },
+  {
+   "text": "At two hundred agents, a new card fee goes live, and nobody updated the policy. Wrong drafts appear within an hour.",
+   "dur": 7.358
+  },
+  {
+   "text": "You step back in five minutes, and every policy team gets a content owner.",
+   "dur": 4.168
+  },
+  {
+   "text": "After three months, handling time is down from nine minutes to seven point six.",
+   "dur": 4.531
+  },
+  {
+   "text": "That's slightly short of the target, and you say so plainly.",
+   "dur": 3.008
+  },
+  {
+   "text": "Before you leave, two of the bank's engineers run it alone for two weeks.",
+   "dur": 3.817
+  },
+  {
+   "text": "In an interview, tell the whole story in one minute first.",
+   "dur": 2.974
+  },
+  {
+   "text": "Then let them choose where to go deeper.",
+   "dur": 1.879
+  },
+  {
+   "text": "Expect a change, for example, a data centre with no internet. Say what stays: the interface. And what changes: the model runs on their hardware, and updates come as bundles.",
+   "dur": 10.863
+  },
+  {
+   "text": "And say what you'd do differently. Here, read fifty real chats before building the first test set.",
+   "dur": 5.548
+  },
+  {
+   "text": "To recap.",
+   "dur": 0.746
+  },
+  {
+   "text": "They asked for a chatbot, but the problem was search.",
+   "dur": 2.789
+  },
+  {
+   "text": "Clean, current content mattered more than the model.",
+   "dur": 2.649
+  },
+  {
+   "text": "Rules set the limits, and a person presses send.",
+   "dur": 2.727
+  },
+  {
+   "text": "Real chats showed that ninety-five percent was really seventy-one.",
+   "dur": 3.851
+  },
+  {
+   "text": "And the honest result builds more trust than a perfect one.",
+   "dur": 3.218
+  },
+  {
+   "text": "Now open the rollout playground in this lesson, and run this pilot yourself.",
+   "dur": 4.19
+  }
+ ]
+}
