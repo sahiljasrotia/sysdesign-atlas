@@ -9,6 +9,7 @@ import { ProgressProvider } from "@/components/Progress";
 import { NavBar } from "@/components/NavBar";
 import { tracks } from "@/data/tracks";
 import { Analytics } from "@vercel/analytics/next";
+import Script from "next/script";
 import { SITE_DESC, SITE_URL } from "@/data/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
@@ -76,6 +77,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </footer>
         </ProgressProvider>
         <Analytics />
+        {/* Vercel Speed Insights: real-visitor page speed, shown in the Vercel dashboard */}
+        <Script src="/_vercel/speed-insights/script.js" strategy="afterInteractive" />
       </body>
     </html>
   );
