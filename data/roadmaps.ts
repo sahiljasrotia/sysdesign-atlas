@@ -259,6 +259,86 @@ export const roadmaps: Roadmap[] = [
     ]
   ),
   r(
+    "forward-deployed-engineer",
+    {
+      title: "Backend Engineer → Forward Deployed Engineer",
+      icon: "🤝",
+      audience: "Backend and full-stack engineers who want to ship AI systems directly with customers",
+      summary: "Learn the customer side of engineering, the AI skills you need for it, and the interview: scoping, enterprise integration, deployment, pilots and a full case study, ~8 hours/week for 8 weeks.",
+      outcomes: [
+        "Turn a vague customer request into a small plan with a clear success number",
+        "Connect to enterprise systems without missing changes or leaking private data",
+        "Take an AI assistant from demo to daily use, and prove its value",
+        "Handle decomposition, AI design, coding and customer rounds with confidence",
+      ],
+    },
+    [
+      {
+        title: "Understand the job",
+        weeks: "Week 1",
+        goal: "Know what an FDE does and how to scope a problem.",
+        items: [
+          ["The FDE role and interview", "/ai-system-design/fde-role-interview"],
+          ["Breaking down a vague customer problem", "/ai-system-design/fde-problem-decomposition"],
+          "Play all three customers in the discovery playground; aim for 8 points or more",
+          "Read three current FDE job postings and mark the duties they share",
+          "Write down six project stories: user, questions, scope, build, result, lesson",
+        ],
+      },
+      {
+        title: "AI skills you'll use at every customer",
+        weeks: "Weeks 2–3",
+        goal: "Be able to build and explain a RAG assistant and a simple agent.",
+        items: [
+          ["Prompt & context engineering", "/ai-fundamentals/prompt-context-engineering"],
+          ["Embeddings & vector search", "/ai-fundamentals/embeddings-vectors"],
+          ["Enterprise RAG", "/ai-system-design/rag-system"],
+          ["Tool use & MCP", "/ai-fundamentals/mcp-tool-use"],
+          ["Agentic patterns", "/ai-fundamentals/agent-patterns"],
+          ["AI cost, latency & capacity", "/ai-fundamentals/ai-cost-latency"],
+          "Build: a RAG assistant over 100 real, messy documents, with sources in every answer",
+        ],
+      },
+      {
+        title: "Connect and deploy",
+        weeks: "Weeks 4–5",
+        goal: "Work inside someone else's systems and rules.",
+        items: [
+          ["Connecting to messy enterprise systems", "/ai-system-design/fde-enterprise-integration"],
+          ["Retries, timeouts & backpressure", "/fundamentals/retries-backpressure"],
+          ["Deploying in the customer's environment", "/ai-system-design/fde-customer-environment"],
+          ["LLM gateway", "/ai-system-design/llm-gateway"],
+          "Build: an incremental sync with overlap, a reconcile job and a freshness alert",
+          "Practise: install your assistant on a machine with no internet",
+        ],
+      },
+      {
+        title: "Pilot, prove, hand over",
+        weeks: "Week 6",
+        goal: "Get from a good demo to daily use.",
+        items: [
+          ["LLM evaluation, guardrails & safety", "/ai-system-design/llm-eval-guardrails"],
+          ["From pilot to production", "/ai-system-design/fde-pilot-to-production"],
+          "Build: a test set of 100 real questions that runs on every change",
+          "Write a one-page result report in the customer's units: minutes, money, mistakes",
+        ],
+      },
+      {
+        title: "Case studies and mock interviews",
+        weeks: "Weeks 7–8",
+        goal: "Put it together out loud.",
+        items: [
+          ["Case study: a support assistant for a bank", "/ai-system-design/fde-case-bank-assistant"],
+          ["Framework for AI design interviews", "/ai-system-design/ai-design-framework"],
+          "Do 4 decomposition cases of 60 minutes with a friend who changes one fact halfway",
+          "Practise coding: parse a messy CSV, page through an API, fix a bug in unfamiliar code",
+          "Explain your RAG project in one minute to someone who doesn't write code",
+          "Ask your recruiter for the exact rounds, and prepare questions about travel and handover",
+        ],
+      },
+    ]
+  ),
+  r(
     "distributed-systems-mastery",
     {
       title: "Distributed Systems Mastery",

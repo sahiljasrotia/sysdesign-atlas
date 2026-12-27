@@ -9,6 +9,7 @@ import { caseStudies } from "./casestudies";
 import { storageInternals } from "./storage";
 import { hldMore } from "./hld2";
 import { fundamentalsMore } from "./fundamentals2";
+import { fdeTopics } from "./fde";
 
 export const tracks: Track[] = [
   {
@@ -64,8 +65,8 @@ export const tracks: Track[] = [
     title: "AI / ML System Design",
     short: "AI Design",
     icon: "🤖",
-    blurb: "RAG, LLM serving, agents, gateways, recommenders and ML platforms — the new must-know round.",
-    topics: aiSystemDesign,
+    blurb: "RAG, LLM serving, agents, gateways, recommenders and ML platforms, plus six Forward Deployed Engineer lessons on shipping AI at real customers.",
+    topics: [...aiSystemDesign, ...fdeTopics],
   },
   {
     id: "ai-fundamentals",

@@ -1,5 +1,6 @@
 import { VizSpec } from "@/lib/types";
 import { visuals2, widgets2 } from "./visuals2";
+import { visuals3, widgets3 } from "./visuals3";
 
 /** Interactive architecture diagrams keyed by "trackId/slug". */
 export const visuals: Record<string, VizSpec> = {
@@ -1663,3 +1664,7 @@ export const compares: Record<string, string> = {
 /* second wave: object storage, photo sharing, catalog, search, image CDN + new Fundamentals */
 Object.assign(visuals, visuals2);
 Object.assign(widgets, widgets2);
+
+/* Forward Deployed Engineer lessons */
+Object.assign(visuals, visuals3);
+Object.assign(widgets, widgets3);

@@ -9,6 +9,7 @@ import { caseStudyGuides } from "./casestudies";
 import { storageGuides } from "./storage";
 import { hldMoreGuides } from "./hld2";
 import { fundamentalsMoreGuides } from "./fundamentals2";
+import { fdeGuides } from "./fde";
 
 /** Long-form guides keyed by "trackId/slug". */
 export const guides: Record<string, Guide> = {
@@ -22,4 +23,5 @@ export const guides: Record<string, Guide> = {
   ...storageGuides,
   ...hldMoreGuides,
   ...fundamentalsMoreGuides,
+  ...fdeGuides,
 };

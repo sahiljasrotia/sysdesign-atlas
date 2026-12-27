@@ -17,6 +17,10 @@ import { CdcPlayground } from "../playground/Cdc";
 import { VectorPlayground } from "../playground/Vector";
 import { SketchPlayground } from "../playground/Sketches";
 import { GeoPlayground } from "../playground/Geo";
+import { DiscoveryPlayground } from "../playground/Discovery";
+import { ConnectorPlayground } from "../playground/Connector";
+import { CustomerEnvPlayground } from "../playground/CustomerEnv";
+import { RolloutPlayground } from "../playground/Rollout";
 import { RealtimeSim } from "./patterns";
 import { LiveStreamPlayground } from "../playground/LiveStream";
 import { MigrationPlayground } from "../playground/Migration";
@@ -116,6 +120,10 @@ export const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   "crawler-pg": { label: "Crawler playground", C: CrawlerPlayground },
   "sched-pg": { label: "Scheduler playground", C: SchedulerPlayground },
   "drive-pg": { label: "File sync playground", C: DrivePlayground },
+  "discovery-pg": { label: "Discovery call playground", C: DiscoveryPlayground },
+  "connector-pg": { label: "Connector playground", C: ConnectorPlayground },
+  "customerenv-pg": { label: "Customer environment playground", C: CustomerEnvPlayground },
+  "rollout-pg": { label: "Pilot rollout playground", C: RolloutPlayground },
   "objstore-pg": { label: "Object storage playground", C: ObjStorePlayground },
   "pct-pg": { label: "Percentiles & sampling playground", C: PercentilesPlayground },
   "geofence-pg": { label: "Geofencing playground", C: GeofencePlayground },
